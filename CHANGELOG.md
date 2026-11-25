@@ -1,5 +1,19 @@
 # Changelog
 
+## Phase 3: verify ("Prove it")
+
+- `coopedup verify [--yes]`: asks, then writes a random canary into every
+  hidden and scratch folder (and the project root in sealed mode), starts
+  the box in exec mode and searches the whole box for it as uid 1000.
+  Canaries are always removed, also after a crash (cleanup record).
+- Checks every hole and wall, the escape checks (uid, capabilities, sudo,
+  Docker socket, read-only files, firewall, MCP off, login volume, no
+  unexpected secrets in env), write attempts on every protected path, and
+  that the tripwire catches a planted `.git/hooks`.
+- On the host: git history of hidden paths (with the exact `git log`
+  command) and a warning for hard links into open areas.
+- Prints a ✅/❌ table and saves a JSON report in the state folder.
+
 ## Phase 2: run, run --shell, exec, doctor
 
 - `coopedup run [-- agent args]`, `run --shell`, `exec -- <cmd>`: build the

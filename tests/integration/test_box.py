@@ -169,3 +169,67 @@ check new-top-level-file   touch /workspace/new-file
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(ENABLED, "needs Docker: run `make test-integration`")
+class VerifyTest(unittest.TestCase):
+    """`coopedup verify --yes` passes on a correct box and leaves nothing behind."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def verify(self, config: Config) -> None:
+        root = make_project(self.base, config)
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "coopedup",
+                "verify",
+                "--yes",
+                "--project",
+                str(root),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=1800,
+            check=False,
+        )
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("✅ canary not found anywhere in the box", output)
+        self.assertIn("✅ the tripwire catches a planted .git/hooks", output)
+        self.assertIn("All checks passed.", output)
+        leftovers = list(self.base.rglob("coopedup-canary-*")) + list(
+            self.base.rglob(".coopedup-probe-*")
+        )
+        self.assertEqual(leftovers, [], "verify left test files behind")
+
+    def test_open_mode(self) -> None:
+        self.verify(
+            Config(
+                mode="open",
+                paths=(
+                    PathRule("data", "hidden"),
+                    PathRule("trials/*/third_party/msgs", "hidden"),
+                    PathRule("results", "scratch"),
+                    PathRule("docs", "read-only"),
+                ),
+            )
+        )
+
+    def test_sealed_mode(self) -> None:
+        self.verify(
+            Config(
+                mode="sealed",
+                paths=(
+                    PathRule("src", "read-write"),
+                    PathRule("docs", "read-only"),
+                    PathRule("results", "scratch"),
+                ),
+            )
+        )

@@ -15,6 +15,7 @@ from coopedup.generator import GenerateError, check_writable, project_files
 from coopedup.patterns import PlanError, build_plan
 from coopedup.runner import run
 from coopedup.scanner import scan
+from coopedup.verify import verify
 
 CONFIRM_WORD = "write"  # no Y or Z, which some keyboards swap
 
@@ -60,6 +61,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     commands.add_parser("doctor", help="check Docker and the rest of your setup")
 
+    vf = commands.add_parser(
+        "verify",
+        help="prove the box hides what it should",
+        description="Prove the box hides what it should. Asks before writing "
+        "test files (canaries) into the hidden paths; always removes them.",
+    )
+    vf.add_argument("--project", type=Path, default=Path.cwd())
+    vf.add_argument("--yes", action="store_true", help="allow the test files")
+
     args = parser.parse_args(argv)
     try:
         if args.command == "generate":
@@ -75,6 +85,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run(args.project, "exec", list(args.cmd))
         if args.command == "doctor":
             return doctor()
+        if args.command == "verify":
+            return verify(args.project, yes=args.yes)
     except (ConfigError, PlanError, GenerateError) as e:
         print(f"coopedup: error: {e}", file=sys.stderr)
         return 2

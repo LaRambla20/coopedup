@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from coopedup.config import CONFIG_PATH, Config, load_config
@@ -83,6 +84,7 @@ def docker_run_args(
     extra: list[str],
     tty: bool,
     git_identity: dict[str, str],
+    pass_env: tuple[str, ...] = (),
 ) -> list[str]:
     """The `docker run` arguments, after `docker`. Never --privileged, never
     the Docker socket, never the host network (rule 5)."""
@@ -119,14 +121,31 @@ def docker_run_args(
         else:
             args += ["--mount", _bind(source, target, readonly=m.access == "read-only")]
 
-    for name in config.secret_env:  # docker reads the value from our environment
-        args += ["-e", name]
+    for name in (*config.secret_env, *pass_env):  # docker reads the values from
+        args += ["-e", name]  # our environment, so they never appear in argv
     for name, value in git_identity.items():
         args += ["-e", f"{name}={value}"]
     return [*args, image, mode, *extra]
 
 
-def run(project: Path, mode: str, extra: list[str]) -> int:
+@dataclass(frozen=True)
+class Box:
+    """A box ready to start: `[docker, *args]` starts it."""
+
+    docker: str
+    args: list[str]
+    project: Path
+    config: Config
+    plan: Plan
+
+
+def prepare(
+    project: Path, mode: str, extra: list[str], *, pass_env: tuple[str, ...] = ()
+) -> Box:
+    """All fail-closed checks, then the image and the arguments (rule 1).
+
+    ``pass_env`` names more variables to pass in from our environment.
+    """
     project = project.resolve()
     files = check_up_to_date(project)
     config = load_config(project / CONFIG_PATH)
@@ -167,12 +186,18 @@ def run(project: Path, mode: str, extra: list[str]) -> int:
         extra=extra,
         tty=sys.stdin.isatty() and sys.stdout.isatty(),
         git_identity=git_identity(project),
+        pass_env=pass_env,
     )
-    before = snapshot(project)
+    return Box(docker, args, project, config, plan)
+
+
+def run(project: Path, mode: str, extra: list[str]) -> int:
+    box = prepare(project, mode, extra)
+    before = snapshot(box.project)
     try:
-        return subprocess.run([docker, *args]).returncode
+        return subprocess.run([box.docker, *box.args]).returncode
     finally:
-        sys.stdout.write(report(changes(before, snapshot(project))))
+        sys.stdout.write(report(changes(before, snapshot(box.project))))
 
 
 def git_identity(project: Path) -> dict[str, str]:

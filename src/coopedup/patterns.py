@@ -84,6 +84,7 @@ class Mount:
 class Plan:
     mounts: tuple[Mount, ...]  # parents before children
     notes: tuple[str, ...]
+    protected: tuple[str, ...] = ()  # protected paths visible (read-only) in the box
 
 
 def literal_parts(pattern: str) -> int:
@@ -248,7 +249,14 @@ def build_plan(root: Path, config: Config) -> Plan:
         if here == "scratch" and not is_dir:
             raise PlanError(f"{rel} is a file: 'scratch' works only on folders")
         mounts.append(Mount(rel, here, is_dir))
-    return Plan(tuple(mounts), tuple(notes))
+    visible_protected = tuple(
+        sorted(
+            rel
+            for rel in protected
+            if access(rel) == "read-only" and not (root / rel).is_symlink()
+        )
+    )
+    return Plan(tuple(mounts), tuple(notes), visible_protected)
 
 
 def _entries(directory: Path) -> list[os.DirEntry[str]]:

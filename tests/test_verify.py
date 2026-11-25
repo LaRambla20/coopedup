@@ -1,0 +1,181 @@
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from coopedup.config import Config, PathRule
+from coopedup.patterns import build_plan
+from coopedup.verify import (
+    CANARY_PREFIX,
+    box_script,
+    canary_targets,
+    git_history,
+    grep_result,
+    hard_links,
+    parse,
+    remove_canaries,
+    write_canaries,
+)
+from tests.fixtures import make_reference_project
+
+OPEN = Config(
+    mode="open",
+    paths=(
+        PathRule("data", "hidden"),
+        PathRule("trials/*/third_party/msgs", "hidden"),
+        PathRule("results", "scratch"),
+        PathRule("docs", "read-only"),
+    ),
+)
+
+
+class GrepTest(unittest.TestCase):
+    """Result codes read the way the reference does."""
+
+    def test_table(self) -> None:
+        cases = [
+            (1, [], "pass"),  # nothing found
+            (2, [], "pass"),  # only unreadable files hit
+            (0, ["/x"], "fail"),  # found
+            (2, ["/x"], "fail"),  # found, plus unreadable files
+            (0, [], "fail"),  # found but no name printed: still a leak
+            (124, [], "fail"),  # out of time: not a pass
+            (-1, [], "fail"),  # no result line at all
+        ]
+        for code, leaks, status in cases:
+            with self.subTest(code=code, leaks=leaks):
+                self.assertEqual(grep_result(code, leaks).status, status)
+
+
+class CanaryTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.root = make_reference_project(self.base)
+        self.record = self.base / "canaries.json"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def canaries(self) -> list[Path]:
+        return [p for p in self.base.rglob(f"{CANARY_PREFIX}*")]
+
+    def test_targets_are_hidden_folders_and_link_targets(self) -> None:
+        plan = build_plan(self.root, OPEN)
+        targets = canary_targets(self.root, OPEN, plan)
+        self.assertIn(self.root / "trials/t1/third_party/msgs", targets)
+        self.assertIn((self.base / "outside-data").resolve(), targets)
+        self.assertIn(self.root / "results", targets)  # scratch hides it too
+        self.assertNotIn(self.root / "docs", targets)  # visible: no canary
+        self.assertNotIn(self.root, targets)  # the root is visible in open mode
+
+    def test_sealed_mode_also_targets_the_root(self) -> None:
+        config = Config(mode="sealed", paths=(PathRule("src", "read-write"),))
+        targets = canary_targets(self.root, config, build_plan(self.root, config))
+        self.assertIn(self.root, targets)
+
+    def test_written_then_removed(self) -> None:
+        targets = [self.root / "results", self.root / "docs"]
+        self.assertEqual(write_canaries(self.record, targets, "CANARY-X"), [])
+        self.assertEqual(len(self.canaries()), 2)
+        self.assertEqual(self.canaries()[0].read_text(), "CANARY-X\n")
+        remove_canaries(self.record)
+        self.assertEqual(self.canaries(), [])
+        self.assertFalse(self.record.exists())
+
+    def test_leftovers_after_a_crash_are_removed_next_time(self) -> None:
+        write_canaries(self.record, [self.root / "results"], "CANARY-X")
+        # ...the process dies here. The next verify starts with:
+        removed = remove_canaries(self.record)
+        self.assertEqual(len(removed), 1)
+        self.assertEqual(self.canaries(), [])
+
+    def test_removal_never_touches_other_files(self) -> None:
+        self.record.write_text(json.dumps([str(self.root / "src/main.py")]))
+        remove_canaries(self.record)
+        self.assertTrue((self.root / "src/main.py").exists())
+
+
+class ScriptTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = make_reference_project(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_script_checks_every_hole_and_wall(self) -> None:
+        plan = build_plan(self.root, OPEN)
+        script = box_script(OPEN, plan, "/workspace/.probe")
+        for name in (
+            "hidden: trials/t1/third_party/msgs",
+            "scratch, writable: results",
+            "read-only: docs",
+            "protected, read-only: .env",
+            "agent has no capabilities",
+        ):
+            self.assertIn(name, script)
+        self.assertIn("mkdir -p /workspace/.probe/.git/hooks", script)
+
+    def test_script_never_contains_the_canary(self) -> None:
+        # Rule 9: the canary reaches the box only through the environment.
+        script = box_script(OPEN, build_plan(self.root, OPEN), None)
+        self.assertNotIn("COOPEDUP-CANARY-", script)
+        self.assertIn('"$COOPEDUP_CANARY"', script)
+
+    def test_script_runs_in_bash(self) -> None:
+        script = box_script(OPEN, build_plan(self.root, OPEN), None)
+        result = subprocess.run(["bash", "-n", "-c", script], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_parse(self) -> None:
+        results, code, leaks = parse("PASS a b\nFAIL c\nLEAK /x\nGREP_RC 1\nnoise\n")
+        self.assertEqual(
+            [(r.name, r.status) for r in results], [("a b", "pass"), ("c", "fail")]
+        )
+        self.assertEqual((code, leaks), (1, ["/x"]))
+
+
+class HostChecksTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = make_reference_project(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_hard_link_is_a_warning(self) -> None:
+        plan = build_plan(self.root, OPEN)
+        self.assertEqual(hard_links(self.root, OPEN, plan)[0].status, "pass")
+        os.link(self.root / "src/main.py", self.root / "src/copy.py")
+        self.assertEqual(hard_links(self.root, OPEN, plan)[0].status, "warn")
+
+    def test_hard_links_inside_hidden_folders_are_fine(self) -> None:
+        msgs = self.root / "trials/t1/third_party/msgs"
+        os.link(msgs / "m1.txt", msgs / "m1-again.txt")
+        plan = build_plan(self.root, OPEN)
+        self.assertEqual(hard_links(self.root, OPEN, plan)[0].status, "pass")
+
+    def test_git_history(self) -> None:
+        git = ["git", "-C", str(self.root), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run([*git, "add", "trials"], check=True)
+        subprocess.run([*git, "commit", "-qm", "x"], check=True)
+        plan = build_plan(self.root, OPEN)
+        by_name = {r.name: r for r in git_history(self.root, OPEN, plan)}
+        leak = by_name["not in git history: trials/*/third_party/msgs"]
+        self.assertEqual(leak.status, "fail")
+        self.assertIn("git log --all", leak.detail)
+        self.assertEqual(by_name["not in git history: data"].status, "pass")
+
+    def test_git_history_not_in_a_sealed_box(self) -> None:
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        config = Config(mode="sealed", paths=(PathRule("src", "read-write"),))
+        results = git_history(self.root, config, build_plan(self.root, config))
+        self.assertEqual([r.name for r in results], ["git history is not in the box"])
+
+
+if __name__ == "__main__":
+    unittest.main()

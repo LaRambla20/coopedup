@@ -18,7 +18,9 @@ The full design is in [PLAN-coopedup.md](PLAN-coopedup.md).
   `coopedup exec -- <cmd>`: one command in the box.
 - After every run, coopedup lists anything the agent changed that could run
   on your computer later (git hooks, editor tasks, Claude files).
-- Not yet: `coopedup verify` (Phase 3), the GUI (Phase 4).
+- `coopedup verify`: proves the box hides what it should, with a ✅/❌ per
+  check. Asks before writing its test files, and always removes them.
+- Not yet: the GUI (Phase 4).
 
 ## Development
 
