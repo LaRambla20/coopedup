@@ -10,8 +10,10 @@ from pathlib import Path
 
 from coopedup import __version__
 from coopedup.config import CONFIG_PATH, ConfigError, load_config
+from coopedup.doctor import doctor
 from coopedup.generator import GenerateError, check_writable, project_files
 from coopedup.patterns import PlanError, build_plan
+from coopedup.runner import run
 from coopedup.scanner import scan
 
 CONFIRM_WORD = "write"  # no Y or Z, which some keyboards swap
@@ -36,12 +38,43 @@ def main(argv: Sequence[str] | None = None) -> int:
     sc = commands.add_parser("scan", help="list the project and its warnings")
     sc.add_argument("--project", type=Path, default=Path.cwd())
 
+    rn = commands.add_parser(
+        "run",
+        help="start the agent in the box",
+        description="Start the agent in the box. Arguments after -- go to the "
+        "agent, e.g. 'coopedup run -- -c' to continue the last session.",
+    )
+    rn.add_argument("--project", type=Path, default=Path.cwd())
+    rn.add_argument(
+        "--shell", action="store_true", help="a plain shell in the box, no agent"
+    )
+    rn.add_argument("agent_args", nargs="*", help=argparse.SUPPRESS)
+
+    ex = commands.add_parser(
+        "exec",
+        help="run one command in the box, no agent",
+        description="Run one command in the box, e.g. 'coopedup exec -- npm test'.",
+    )
+    ex.add_argument("--project", type=Path, default=Path.cwd())
+    ex.add_argument("cmd", nargs="+", help=argparse.SUPPRESS)
+
+    commands.add_parser("doctor", help="check Docker and the rest of your setup")
+
     args = parser.parse_args(argv)
     try:
         if args.command == "generate":
             return _generate(args.project, dry_run=args.dry_run, yes=args.yes)
         if args.command == "scan":
             return _scan(args.project)
+        if args.command == "run":
+            if args.shell and args.agent_args:
+                parser.error("--shell takes no agent arguments")
+            mode = "shell" if args.shell else "agent"
+            return run(args.project, mode, list(args.agent_args))
+        if args.command == "exec":
+            return run(args.project, "exec", list(args.cmd))
+        if args.command == "doctor":
+            return doctor()
     except (ConfigError, PlanError, GenerateError) as e:
         print(f"coopedup: error: {e}", file=sys.stderr)
         return 2

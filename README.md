@@ -12,7 +12,13 @@ The full design is in [PLAN-coopedup.md](PLAN-coopedup.md).
   git-ignored folders, very large folders, links to outside).
 - `coopedup generate`: creates `.coopedup/config.json` if missing, then
   writes the sandbox files from it. `--dry-run` only shows the diff.
-- Not yet: running the box (`coopedup run`, Phase 2).
+- `coopedup doctor`: checks your setup and prints the fix for each problem.
+- `coopedup run`: starts the agent in the box (`run -- -c` continues the
+  last session). `coopedup run --shell`: a plain shell in the box, no agent.
+  `coopedup exec -- <cmd>`: one command in the box.
+- After every run, coopedup lists anything the agent changed that could run
+  on your computer later (git hooks, editor tasks, Claude files).
+- Not yet: `coopedup verify` (Phase 3), the GUI (Phase 4).
 
 ## Development
 
@@ -20,4 +26,5 @@ The full design is in [PLAN-coopedup.md](PLAN-coopedup.md).
 uv sync
 make test
 make lint
+make test-integration   # needs Docker
 ```

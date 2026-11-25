@@ -1,0 +1,93 @@
+"""Rule 12b: after every run, report anything that could run on the host.
+
+Before the box starts and after it stops, record every protected path (the
+table in patterns.py) with a hash of each file inside it, and every symlink
+that points outside the project. Only protected files are read, only to hash
+them; their contents are never logged.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path
+
+from coopedup.patterns import is_protected
+
+Snapshot = dict[str, str]  # path -> "file:<sha256>", "dir", or "link:<target>"
+
+
+def snapshot(root: Path) -> Snapshot:
+    # ponytail: walks the whole project twice per run; restrict to the
+    # writable mounts if that gets slow on huge projects.
+    root = root.resolve()
+    seen: Snapshot = {}
+    for dirpath, dirnames, filenames in os.walk(root):
+        protected_dir = _protected_dir(root, Path(dirpath))
+        for name in dirnames + filenames:
+            path = Path(dirpath) / name
+            rel = path.relative_to(root).as_posix()
+            if path.is_symlink():
+                target = os.readlink(path)
+                if (
+                    protected_dir
+                    or is_protected(rel, is_file=False)
+                    or not (path.resolve().is_relative_to(root))
+                ):
+                    seen[rel] = f"link:{target}"
+            elif protected_dir or is_protected(rel, is_file=path.is_file()):
+                seen[rel] = f"file:{_hash(path)}" if path.is_file() else "dir"
+    return seen
+
+
+def changes(before: Snapshot, after: Snapshot) -> list[str]:
+    """Plain-language lines, one per added, changed or removed item."""
+    lines = []
+    for rel in sorted(before.keys() | after.keys()):
+        old, new = before.get(rel), after.get(rel)
+        if old == new:
+            continue
+        if new is not None and new.startswith("link:"):
+            lines.append(
+                f"{'new' if old is None else 'changed'} link: {rel} -> {new[5:]}"
+            )
+        elif old is None:
+            lines.append(f"new: {rel}")
+        elif new is None:
+            lines.append(f"removed: {rel}")
+        else:
+            lines.append(f"changed: {rel}")
+    return lines
+
+
+def report(lines: list[str]) -> str:
+    if not lines:
+        return ""
+    red, reset = "\033[31m", "\033[0m"
+    body = "\n".join(f"  {line}" for line in lines)
+    return (
+        f"{red}coopedup: these could run on your computer later. "
+        f"Look before you open or commit them:{reset}\n{body}\n"
+    )
+
+
+def _protected_dir(root: Path, directory: Path) -> bool:
+    """Whether ``directory`` is a protected path or inside one."""
+    if directory == root:
+        return False
+    parts = directory.relative_to(root).parts
+    return any(
+        is_protected("/".join(parts[:d]), is_file=False)
+        for d in range(1, len(parts) + 1)
+    )
+
+
+def _hash(path: Path) -> str:
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as f:
+            for block in iter(lambda: f.read(1 << 16), b""):
+                digest.update(block)
+    except OSError:
+        return "unreadable"
+    return digest.hexdigest()

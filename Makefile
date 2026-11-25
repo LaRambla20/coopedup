@@ -1,7 +1,11 @@
-.PHONY: test lint build
+.PHONY: test test-integration golden lint build
 
 test:
 	uv run python -m unittest discover -s tests -t . -v
+
+# Needs Docker: run it in your own terminal (takes a few minutes the first time)
+test-integration:
+	COOPEDUP_INTEGRATION=1 uv run python -m unittest discover -s tests/integration -t . -v
 
 # Rewrite tests/golden/ from the current generator (then review the diff!)
 golden:

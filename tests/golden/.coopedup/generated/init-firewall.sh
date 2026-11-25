@@ -119,8 +119,16 @@ if curl -sS --max-time 3 -o /dev/null http://169.254.169.254/ 2>/dev/null; then
   echo "init-firewall: ERROR the cloud metadata address is reachable" >&2
   exit 1
 fi
-if dig +short +time=2 +tries=1 @1.1.1.1 example.com >/dev/null 2>&1; then
-  echo "init-firewall: ERROR an outside DNS server answers; DNS is not restricted" >&2
+# An outside DNS server must not answer: use one that isn't our resolver
+outside_dns=""
+for candidate in 9.9.9.9 1.1.1.1 8.8.8.8; do
+  if ! grep -Eq "^nameserver[[:space:]]+${candidate//./\\.}[[:space:]]*$" /etc/resolv.conf; then
+    outside_dns="$candidate"
+    break
+  fi
+done
+if [[ -n "$outside_dns" ]] && dig +short +time=2 +tries=1 "@$outside_dns" example.com >/dev/null 2>&1; then
+  echo "init-firewall: ERROR the outside DNS server $outside_dns answers; DNS is not restricted" >&2
   exit 1
 fi
 if ! curl -sS --max-time 10 -o /dev/null https://api.anthropic.com 2>/dev/null; then

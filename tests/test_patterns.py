@@ -127,6 +127,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(
             mounts,
             [
+                Mount(".env", "read-only", False),  # protected (rule 12a)
                 Mount("results", "hidden", True),
                 Mount("trials/t1/third_party/msgs", "hidden", True),
                 Mount("trials/t2/third_party/msgs", "hidden", True),
@@ -185,7 +186,7 @@ class PlanTest(unittest.TestCase):
     def test_hidden_inside_link_hides_its_real_target(self) -> None:
         (self.root / "msgs-link").symlink_to("trials/t1/third_party/msgs")
         mounts, notes = self.plan("open", ("msgs-link", "hidden"))
-        self.assertEqual(mounts, [Mount("trials/t1/third_party/msgs", "hidden", True)])
+        self.assertIn(Mount("trials/t1/third_party/msgs", "hidden", True), mounts)
         self.assertTrue(any("hiding its real target" in n for n in notes))
 
     def test_opening_an_inside_link_is_refused(self) -> None:
@@ -197,6 +198,85 @@ class PlanTest(unittest.TestCase):
     def test_scratch_on_a_file_is_refused(self) -> None:
         with self.assertRaisesRegex(PlanError, "only on folders"):
             self.plan("sealed", ("docs/guide.md", "scratch"))
+
+
+class ProtectedTest(unittest.TestCase):
+    """Rule 12a: no config, in any mode, makes a protected path writable."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = make_reference_project(Path(self.tmp.name))
+        for rel in (
+            ".git/hooks/pre-commit",
+            ".git/config",
+            "src/.vscode/tasks.json",
+            ".claude/settings.json",
+            "src/sub/CLAUDE.md",
+            ".coopedup/config.json",
+        ):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x\n")
+        (self.root / "src/lib").mkdir()
+        (self.root / "src/lib/.git").write_text("gitdir: ../../.git\n")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_never_writable(self) -> None:
+        protected = [
+            ".git/hooks",
+            ".git/config",
+            "src/.vscode",
+            ".claude",
+            "src/sub/CLAUDE.md",
+            ".coopedup",
+            ".env",
+            "src/lib/.git",
+        ]
+        configs = [
+            ("open", ()),
+            ("open", (("src", "read-write"), (".claude", "read-write"))),
+            ("sealed", ((".git", "read-write"), ("src", "read-write"))),
+            ("sealed", (("src/.vscode", "read-write"), (".coopedup", "read-write"))),
+        ]
+        for mode, pairs in configs:
+            plan = build_plan(self.root, Config(mode=mode, paths=rules(*pairs)))
+            by_path = {m.path: m.access for m in plan.mounts}
+            for rel in protected:
+                # The nearest mount at or above rel decides what the box sees.
+                parts = rel.split("/")
+                decided = next(
+                    (
+                        by_path["/".join(parts[:d])]
+                        for d in range(len(parts), 0, -1)
+                        if "/".join(parts[:d]) in by_path
+                    ),
+                    "read-write" if mode == "open" else None,
+                )
+                with self.subTest(mode=mode, rules=pairs, path=rel):
+                    self.assertNotEqual(decided, "read-write")
+
+    def test_explicit_write_on_protected_gives_a_note(self) -> None:
+        plan = build_plan(self.root, Config(paths=rules((".claude", "read-write"))))
+        self.assertIn(Mount(".claude", "read-only", True), plan.mounts)
+        self.assertIn(
+            ".claude is protected: read-only in the box (rule 12)", plan.notes
+        )
+
+    def test_git_folder_stays_writable_except_protected_parts(self) -> None:
+        plan = build_plan(self.root, Config(paths=rules((".git", "read-write"))))
+        self.assertIn(Mount(".git", "read-write", True), plan.mounts)
+        self.assertIn(Mount(".git/hooks", "read-only", True), plan.mounts)
+
+    def test_match_agrees_with_expand(self) -> None:
+        from coopedup.patterns import match
+
+        for pattern in ("**/.git/hooks", "**/CLAUDE.md", "src/*", "**/.env"):
+            for rel in expand(self.root, pattern):
+                with self.subTest(pattern=pattern, rel=rel):
+                    self.assertTrue(match(pattern, rel))
+        self.assertFalse(match("**/.git/hooks", "a/.git/hooksX"))
 
 
 if __name__ == "__main__":

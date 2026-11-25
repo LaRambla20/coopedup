@@ -1,0 +1,158 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from coopedup.config import Config, PathRule
+from coopedup.doctor import Facts, evaluate
+from coopedup.generator import project_files
+from coopedup.patterns import Mount, Plan, PlanError
+from coopedup.runner import (
+    check_up_to_date,
+    docker_run_args,
+    image_tag,
+    plan_tsv,
+    project_id,
+)
+
+PROJECT = Path("/home/u/proj")
+PLAN = Plan(
+    mounts=(
+        Mount("docs", "read-only", True),
+        Mount("results", "scratch", True),
+        Mount("src", "read-write", True),
+        Mount("src/secret", "hidden", True),
+        Mount("src/.env", "hidden", False),
+    ),
+    notes=(),
+)
+
+
+def args_for(
+    config: Config, plan: Plan = PLAN, extra: list[str] | None = None
+) -> list[str]:
+    return docker_run_args(
+        project=PROJECT,
+        config=config,
+        plan=plan,
+        image="coopedup-proj:abc",
+        plan_file=Path("/state/mounts.tsv"),
+        mode="agent",
+        extra=extra or [],
+        tty=False,
+        git_identity={"GIT_AUTHOR_NAME": "Ada"},
+    )
+
+
+class DockerArgsTest(unittest.TestCase):
+    def test_hardening_flags(self) -> None:
+        args = args_for(Config())
+        joined = " ".join(args)
+        self.assertIn("--cap-drop ALL", joined)
+        self.assertIn("--security-opt no-new-privileges", joined)
+        self.assertIn("--read-only", args)
+        for forbidden in (
+            "--privileged",
+            "docker.sock",
+            "--network",
+            "--net=",
+            "--pid",
+        ):
+            self.assertNotIn(forbidden, joined)
+
+    def test_sealed_mounts(self) -> None:
+        joined = " ".join(args_for(Config(mode="sealed")))
+        self.assertIn("--tmpfs /workspace:uid=1000", joined)
+        self.assertNotIn(f"source={PROJECT},target=/workspace ", joined + " ")
+        self.assertIn(
+            f"type=bind,source={PROJECT}/docs,target=/workspace/docs,readonly", joined
+        )
+        self.assertIn(f"type=bind,source={PROJECT}/src,target=/workspace/src ", joined)
+        self.assertIn("--tmpfs /workspace/results:uid=1000,gid=1000", joined)
+        self.assertIn("--tmpfs /workspace/src/secret:mode=0555", joined)
+        self.assertIn("source=/dev/null,target=/workspace/src/.env,readonly", joined)
+
+    def test_open_mode_mounts_the_project(self) -> None:
+        joined = " ".join(args_for(Config(mode="open")))
+        self.assertIn(f"type=bind,source={PROJECT},target=/workspace ", joined)
+
+    def test_secrets_by_name_only(self) -> None:
+        args = args_for(Config(secret_env=("GH_TOKEN",)))
+        self.assertIn("GH_TOKEN", args)  # docker takes the value from our env
+        self.assertFalse(any(a.startswith("GH_TOKEN=") for a in args))
+
+    def test_agent_args_come_last(self) -> None:
+        args = args_for(Config(), extra=["-c"])
+        self.assertEqual(args[-3:], ["coopedup-proj:abc", "agent", "-c"])
+
+    def test_refuses_a_comma_in_a_path(self) -> None:
+        plan = Plan((Mount("a,b", "read-only", True),), ())
+        with self.assertRaisesRegex(PlanError, "comma"):
+            args_for(Config(), plan)
+
+    def test_plan_file(self) -> None:
+        self.assertEqual(plan_tsv(PLAN).splitlines()[0], "read-only\tdocs")
+
+
+class ProjectTest(unittest.TestCase):
+    def test_project_id_is_safe_for_docker(self) -> None:
+        pid = project_id(Path("/x/My Project!"))
+        self.assertRegex(pid, r"^my-project-[0-9a-f]{8}$")
+        self.assertNotEqual(pid, project_id(Path("/y/My Project!")))
+
+    def test_image_tag_follows_the_generated_files(self) -> None:
+        files = {".coopedup/generated/Dockerfile": "A", ".coopedup/README.md": "x"}
+        same = dict(files, **{".coopedup/README.md": "changed"})
+        other = dict(files, **{".coopedup/generated/Dockerfile": "B"})
+        self.assertEqual(image_tag(PROJECT, files), image_tag(PROJECT, same))
+        self.assertNotEqual(image_tag(PROJECT, files), image_tag(PROJECT, other))
+
+    def test_refuses_to_start_with_stale_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with self.assertRaisesRegex(PlanError, "Run 'coopedup generate' first"):
+                check_up_to_date(root)
+            config = Config(paths=(PathRule("x", "read-write"),))
+            (root / "x").mkdir()
+            (root / ".coopedup").mkdir()
+            (root / ".coopedup/config.json").write_text(config.to_json())
+            with self.assertRaisesRegex(PlanError, "don't match the config"):
+                check_up_to_date(root)
+            for rel, content in project_files(root).items():
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_text(content)
+            check_up_to_date(root)  # now fine
+
+
+class DoctorTest(unittest.TestCase):
+    GOOD = Facts(docker=True, docker_error=None, git=True, uid=1000, watches=524288)
+
+    def failing(self, facts: Facts) -> list[str]:
+        return [c.fix for c in evaluate(facts) if not c.ok]
+
+    def test_all_good(self) -> None:
+        self.assertEqual(self.failing(self.GOOD), [])
+
+    def test_table(self) -> None:
+        cases = [
+            (
+                Facts(False, "not installed", True, 1000, None),
+                "apt install -y docker.io",
+            ),
+            (
+                Facts(True, "permission denied while trying", True, 1000, None),
+                "usermod -aG docker",
+            ),
+            (
+                Facts(True, "Cannot connect to the Docker daemon", True, 1000, None),
+                "systemctl enable --now docker",
+            ),
+            (Facts(True, None, True, 1001, None), "different owner"),
+            (Facts(True, None, True, 1000, 8192), "max_user_watches"),
+        ]
+        for facts, fix in cases:
+            with self.subTest(fix):
+                self.assertTrue(any(fix in f for f in self.failing(facts)))
+
+
+if __name__ == "__main__":
+    unittest.main()

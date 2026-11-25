@@ -1,5 +1,23 @@
 # Changelog
 
+## Phase 2: run, run --shell, exec, doctor
+
+- `coopedup run [-- agent args]`, `run --shell`, `exec -- <cmd>`: build the
+  image (cached by a hash of the generated files; build context is
+  `.coopedup/generated/` only) and start the box. Refuses to start when the
+  config or generated files are out of date, a secret is missing, or a path
+  can't be mounted safely.
+- Box: read-only root filesystem, `--cap-drop ALL` plus only what root needs
+  before dropping to uid 1000 with no capabilities, no-new-privileges, login
+  volume `coopedup-<agent>-<project-id>`, git name and email only.
+- Rule 12a: protected paths (git hooks and config, Claude and editor files,
+  `.envrc`, `.env`, `.coopedup/`) are never writable in the box.
+- Rule 12b: tripwire after every run reports changed or new protected
+  files and new links to outside the project.
+- `coopedup doctor`: checks Docker, git, your user id and the file-watch
+  limit, with the exact fix for each.
+- `make test-integration`: starts real boxes (needs Docker).
+
 ## Phase 1: config, scanner, generator
 
 - `.coopedup/config.json` loading with a hand-written check (no dependency)

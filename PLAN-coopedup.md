@@ -247,8 +247,11 @@ Changes from the first draft, approved by the user on 2026-11-25:
   and starts the agent.
   - The agent no longer needs `sudo` at all. Remove the `sudo` package from
     the image.
-  - `docker run` uses `--cap-drop ALL --cap-add NET_ADMIN --cap-add SETUID --cap-add SETGID`
-    and `--security-opt no-new-privileges`. Check that the agent process ends
+  - `docker run` uses `--cap-drop ALL --cap-add NET_ADMIN --cap-add NET_RAW
+    --cap-add SETUID --cap-add SETGID --cap-add SETPCAP` and
+    `--security-opt no-new-privileges`. (Built in Phase 2: NET_RAW as in the
+    reference firewall; SETPCAP because emptying the bounding set needs it,
+    prctl(2) PR_CAPBSET_DROP. Only root has them, before the drop.) Check that the agent process ends
     up with **zero** capabilities (`grep Cap /proc/<pid>/status`); add this to
     `verify`.
 - Never mount the Docker socket. Never use `--privileged`.
@@ -281,7 +284,9 @@ Changes from the first draft, approved by the user on 2026-11-25:
     dropped, so the agent can't bypass the DNS log with its own resolver.
   - **Blocked names get a sinkhole answer** (`198.51.100.1`, TEST-NET-2)
     instead of a timeout, so the agent fails fast with a clear error and
-    the live view logs a clean "blocked" event.
+    the live view logs a clean "blocked" event. (Moved to Phase 5: it needs
+    the box's own resolver, which Phase 5 adds for DNS logging. Until then
+    blocked connections are rejected at once by the firewall.)
   - The self-test at start also checks: a private address is blocked, port
     22 to an allowed IP is blocked, and an outside DNS server
     (`dig @1.1.1.1`) gets no answer.

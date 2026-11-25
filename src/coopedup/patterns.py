@@ -26,6 +26,48 @@ from coopedup.config import ACCESS_LEVELS, Config, PathRule
 
 RESTRICTIVENESS = {a: len(ACCESS_LEVELS) - i for i, a in enumerate(ACCESS_LEVELS)}
 
+# Rule 12a: paths whose content can make something run on the HOST later.
+# Never writable in the box, whatever the config says; the tripwire (rule
+# 12b) also watches them, including ones the agent creates.
+# Sources, checked 2026-11-25:
+# - git: hooks run on commit; config can set core.hooksPath, core.fsmonitor,
+#   core.sshCommand, filter drivers and aliases (git-config(1), githooks(5));
+#   commondir/gitdir and a .git *file* redirect git to another directory.
+# - Claude Code loads CLAUDE.md, CLAUDE.local.md, AGENTS.md (any folder),
+#   .claude/, .mcp.json and .worktreeinclude:
+#   https://code.claude.com/docs/en/claude-directory
+# - VS Code runs tasks from .vscode/ and *.code-workspace; direnv runs .envrc.
+PROTECTED: tuple[tuple[str, str], ...] = (
+    ("**/.git/hooks", "git runs these on your computer"),
+    ("**/.git/config", "can make git run commands on your computer"),
+    ("**/.git/config.worktree", "can make git run commands on your computer"),
+    ("**/.git/info", "git settings for this repository"),
+    ("**/.git/commondir", "can point git at another repository"),
+    ("**/.git/worktrees/*/config", "can make git run commands on your computer"),
+    ("**/.git/worktrees/*/config.worktree", "can make git run commands"),
+    ("**/.git/worktrees/*/commondir", "can point git at another repository"),
+    ("**/.git/worktrees/*/gitdir", "can point git at another repository"),
+    ("**/.git/modules/**/hooks", "git runs these on your computer"),
+    ("**/.git/modules/**/config", "can make git run commands on your computer"),
+    ("**/.claude", "Claude on your computer reads these settings"),
+    ("**/CLAUDE.md", "Claude on your computer reads these instructions"),
+    ("**/CLAUDE.local.md", "Claude on your computer reads these instructions"),
+    ("**/AGENTS.md", "coding agents on your computer read these"),
+    (".mcp.json", "Claude on your computer can start these servers"),
+    (".worktreeinclude", "Claude on your computer copies files by it"),
+    ("**/.vscode", "your editor can run tasks from here"),
+    ("**/.idea", "your editor can run tasks from here"),
+    ("**/*.code-workspace", "your editor can run tasks from here"),
+    ("**/.devcontainer", "your editor can build and run containers from it"),
+    ("**/.envrc", "direnv runs it when you enter the folder"),
+    ("**/.env", "tools load it into your environment"),
+    ("**/.env.*", "tools load it into your environment"),
+    (".coopedup", "the box's own settings"),
+)
+# A .git FILE (worktree or submodule) points git at another directory. A
+# .git folder is fine: only the parts listed above are protected.
+PROTECTED_IF_FILE = ("**/.git",)
+
 
 class PlanError(ValueError):
     """The config can't be applied to this project safely."""
@@ -64,6 +106,39 @@ def winning_rule(
             if key > best_key:
                 best, best_key = rule, key
     return best
+
+
+def match(pattern: str, rel: str) -> bool:
+    """Whether ``pattern`` matches ``rel`` itself (same rules as expand)."""
+
+    def go(ps: list[str], rs: list[str]) -> bool:
+        if not ps:
+            return not rs
+        if ps[0] == "**":
+            return any(go(ps[1:], rs[i:]) for i in range(len(rs) + 1))
+        return bool(rs) and fnmatchcase(rs[0], ps[0]) and go(ps[1:], rs[1:])
+
+    return go(pattern.split("/"), rel.split("/"))
+
+
+def is_protected(rel: str, *, is_file: bool) -> bool:
+    return any(match(p, rel) for p, _ in PROTECTED) or (
+        is_file and any(match(p, rel) for p in PROTECTED_IF_FILE)
+    )
+
+
+def protected_paths(root: Path) -> set[str]:
+    """Protected paths that exist in the project: one walk, no symlinks followed."""
+    # ponytail: walks the whole project at every run. Fine for code projects;
+    # cache or limit to visible mounts if huge data folders make it slow.
+    found = set()
+    for dirpath, dirnames, filenames in os.walk(root):
+        for name in dirnames + filenames:
+            path = Path(dirpath) / name
+            rel = path.relative_to(root).as_posix()
+            if is_protected(rel, is_file=path.is_file() and not path.is_symlink()):
+                found.add(rel)
+    return found
 
 
 def expand(root: Path, pattern: str) -> list[str]:
@@ -128,21 +203,41 @@ def build_plan(root: Path, config: Config) -> Plan:
         if (target := _target_inside(root, root / rel))
     }
 
+    # Rule 12a. A protected link inside the project protects its target too.
+    protected = protected_paths(root)
+    protected |= {
+        target
+        for rel in list(protected)
+        if (root / rel).is_symlink()
+        if (target := _target_inside(root, root / rel))
+    }
+
+    def under(rel: str, paths: set[str]) -> bool:
+        parts = rel.split("/")
+        return any("/".join(parts[:d]) in paths for d in range(1, len(parts) + 1))
+
     def access(rel: str) -> str | None:
         if not rel:
             return base
-        parts = rel.split("/")
-        for depth in range(1, len(parts) + 1):
-            if "/".join(parts[:depth]) in forced_hidden:
-                return "hidden"
-        return rule_access(rel)
+        if under(rel, forced_hidden):
+            return "hidden"
+        result = rule_access(rel)
+        if result == "read-write" and under(rel, protected):
+            return "read-only"  # never writable, whatever the config says
+        return result
+
+    for rel in sorted(protected & matches.keys()):
+        if rule_access(rel) == "read-write":
+            notes.append(f"{rel} is protected: read-only in the box (rule 12)")
 
     mounts: list[Mount] = []
-    for rel in sorted(matches.keys() | forced_hidden, key=lambda r: (r.count("/"), r)):
+    nodes = matches.keys() | forced_hidden | protected
+    for rel in sorted(nodes, key=lambda r: (r.count("/"), r)):
         path = root / rel
         here = access(rel)
         if path.is_symlink():
-            notes.extend(_link(root, rel, path, here, explicit=rel in matches))
+            if rel in matches:  # protected links: their target is handled above
+                notes.extend(_link(root, rel, path, here, explicit=True))
             continue
         parent = access(rel.rpartition("/")[0])
         if here == parent or (here == "hidden" and parent is None):
