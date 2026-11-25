@@ -160,7 +160,7 @@ coopedup (one Python package, installed with `uv tool install`; needs Docker)
 
 All of this is meant to be committed, so teammates get the same box.
 
-### 3.2 `config.json` (first draft of the format)
+### 3.2 `config.json` (version 1, as built in Phase 1)
 
 ```json
 {
@@ -175,16 +175,22 @@ All of this is meant to be committed, so teammates get the same box.
     { "pattern": "data",                       "access": "hidden", "note": "symlink to outside the project" }
   ],
   "network": {
-    "allow": ["api.anthropic.com", "claude.ai", "console.anthropic.com", "platform.claude.com"],
+    "allow": ["pypi.org"],
     "serverSideTools": false
   },
   "secrets": {
     "env": [],
     "files": []
-  },
-  "trustedContainers": []
+  }
 }
 ```
+
+Changes from the first draft, approved by the user on 2026-11-25:
+- `network.allow` holds only the user's **extra** domains. The agent's
+  required domains are always added by the code, so they can't be removed.
+- `trustedContainers` comes back in Phase 8, when it does something.
+- `secrets.files` must be empty until Phase 2 decides how files are passed
+  in; anything else is refused.
 
 - `secrets.env` holds **names only** (e.g. `"GH_TOKEN"`). `run` takes each
   value from the host environment at start, and fails closed if one is
@@ -210,11 +216,15 @@ All of this is meant to be committed, so teammates get the same box.
     stop. This is the reference's `results/` case. The GUI must say so clearly.
 - Patterns: `*` matches one path level and `**` matches any depth. Patterns are
   expanded **at every `run`**, never only at save time.
-- More specific patterns win over less specific ones. **`hidden` always wins
-  on a tie.** Write this rule down in code and in the README.
+- Precedence (in `patterns.py` and the generated README): the rule matching
+  the deepest path wins; at the same depth, the one with more literal parts;
+  still tied, the most restrictive (hidden > scratch > read-only >
+  read-write). So **`hidden` always wins a tie.**
 - `serverSideTools: false` means `WebSearch`/`WebFetch` are denied in the agent
   settings.
-- Write a JSON Schema for it (`schema/config.v1.json`) and validate on load.
+- `schema/config.v1.json` describes the format for editors. coopedup checks
+  configs with its own hand-written code (no dependency, plain messages;
+  chosen by the user), and a test keeps the two in sync.
 
 ### 3.3 Generated agent settings (Claude Code)
 

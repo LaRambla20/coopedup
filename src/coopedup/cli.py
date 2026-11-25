@@ -1,9 +1,20 @@
 """Command-line entry point."""
 
+from __future__ import annotations
+
 import argparse
+import difflib
+import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 from coopedup import __version__
+from coopedup.config import CONFIG_PATH, ConfigError, load_config
+from coopedup.generator import GenerateError, check_writable, project_files
+from coopedup.patterns import PlanError, build_plan
+from coopedup.scanner import scan
+
+CONFIRM_WORD = "write"  # no Y or Z, which some keyboards swap
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -13,6 +24,96 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--version", action="version", version=f"coopedup {__version__}"
     )
-    parser.parse_args(argv)
+    commands = parser.add_subparsers(dest="command")
+
+    gen = commands.add_parser(
+        "generate", help="write the sandbox files from .coopedup/config.json"
+    )
+    gen.add_argument("--project", type=Path, default=Path.cwd())
+    gen.add_argument("--dry-run", action="store_true", help="only show the diff")
+    gen.add_argument("--yes", action="store_true", help="write without asking")
+
+    sc = commands.add_parser("scan", help="list the project and its warnings")
+    sc.add_argument("--project", type=Path, default=Path.cwd())
+
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "generate":
+            return _generate(args.project, dry_run=args.dry_run, yes=args.yes)
+        if args.command == "scan":
+            return _scan(args.project)
+    except (ConfigError, PlanError, GenerateError) as e:
+        print(f"coopedup: error: {e}", file=sys.stderr)
+        return 2
     parser.print_help()
     return 0
+
+
+def _generate(project: Path, *, dry_run: bool, yes: bool) -> int:
+    files = project_files(project)
+    config_file = project / CONFIG_PATH
+    config = load_config(config_file) if config_file.exists() else None
+    if config is not None:  # check the config against the real project now
+        for note in build_plan(project, config).notes:
+            print(f"note: {note}")
+
+    changed = {}
+    for rel, new in files.items():
+        check_writable(rel)
+        path = project / rel
+        old = path.read_text(encoding="utf-8") if path.exists() else None
+        if old != new:
+            changed[rel] = new
+            sys.stdout.writelines(
+                difflib.unified_diff(
+                    (old or "").splitlines(keepends=True),
+                    new.splitlines(keepends=True),
+                    fromfile=f"a/{rel}" if old is not None else "/dev/null",
+                    tofile=f"b/{rel}",
+                )
+            )
+    if not changed:
+        print("Everything is up to date.")
+        return 0
+    if dry_run:
+        print(f"\nDry run: {len(changed)} file(s) would change. Nothing written.")
+        return 0
+    if not yes:
+        if not sys.stdin.isatty():
+            print(
+                "coopedup: error: not a terminal; pass --yes to write", file=sys.stderr
+            )
+            return 2
+        answer = input(
+            f"\nType '{CONFIRM_WORD}' to save these {len(changed)} file(s): "
+        )
+        if answer.strip() != CONFIRM_WORD:
+            print("Nothing written.")
+            return 1
+    for rel, new in changed.items():
+        path = project / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(new, encoding="utf-8")
+        print(f"wrote {rel}")
+    return 0
+
+
+def _scan(project: Path) -> int:
+    for entry in scan(project):
+        top_level = "/" not in entry.path
+        if not (top_level or entry.warnings):
+            continue
+        target = f" -> {entry.link_target}" if entry.link_target else ""
+        print(f"{entry.path}{target}  [{entry.kind}, {_size(entry.size)}]")
+        for warning in entry.warnings:
+            print(f"    ! {warning}")
+    return 0
+
+
+def _size(n: int) -> str:
+    size = float(n)
+    for unit in ("B", "KiB", "MiB", "GiB"):
+        if size < 1024 or unit == "GiB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    raise AssertionError("unreachable")

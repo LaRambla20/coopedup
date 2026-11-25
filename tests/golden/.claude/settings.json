@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/trials/*/third_party/msgs)",
+      "Read(/trials/*/third_party/msgs/**)",
+      "Edit(/trials/*/third_party/msgs)",
+      "Edit(/trials/*/third_party/msgs/**)",
+      "Read(/data)",
+      "Read(/data/**)",
+      "Edit(/data)",
+      "Edit(/data/**)",
+      "WebSearch",
+      "WebFetch"
+    ]
+  }
+}

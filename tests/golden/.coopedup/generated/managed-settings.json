@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(//workspace/trials/*/third_party/msgs)",
+      "Read(//workspace/trials/*/third_party/msgs/**)",
+      "Edit(//workspace/trials/*/third_party/msgs)",
+      "Edit(//workspace/trials/*/third_party/msgs/**)",
+      "Read(//workspace/data)",
+      "Read(//workspace/data/**)",
+      "Edit(//workspace/data)",
+      "Edit(//workspace/data/**)",
+      "WebSearch",
+      "WebFetch",
+      "mcp__*"
+    ]
+  },
+  "allowManagedHooksOnly": true,
+  "allowManagedMcpServersOnly": true,
+  "allowedMcpServers": [],
+  "disableClaudeAiConnectors": true
+}

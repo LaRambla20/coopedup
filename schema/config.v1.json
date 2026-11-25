@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "coopedup config, version 1",
+  "description": "For editors. coopedup checks configs with its own code (src/coopedup/config.py); a test keeps this file in sync with it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "agent", "mode", "paths", "network", "secrets"],
+  "properties": {
+    "version": { "const": 1 },
+    "agent": { "enum": ["claude-code"] },
+    "mode": {
+      "enum": ["sealed", "open"],
+      "description": "sealed: only listed paths are in the box. open: the whole project, minus hidden paths."
+    },
+    "paths": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pattern", "access"],
+        "properties": {
+          "pattern": {
+            "type": "string",
+            "description": "Relative to the project. * matches within one part, ** any number of parts."
+          },
+          "access": { "enum": ["hidden", "scratch", "read-only", "read-write"] },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "network": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allow", "serverSideTools"],
+      "properties": {
+        "allow": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Extra domains. The agent's required domains are always allowed."
+        },
+        "serverSideTools": { "type": "boolean" }
+      }
+    },
+    "secrets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["env", "files"],
+      "properties": {
+        "env": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+          "description": "Variable names only. Values are read from your environment at start."
+        },
+        "files": { "type": "array", "maxItems": 0 }
+      }
+    }
+  }
+}

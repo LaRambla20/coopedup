@@ -1,0 +1,203 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from coopedup.config import Config, PathRule
+from coopedup.patterns import Mount, PlanError, build_plan, expand, winning_rule
+from tests.fixtures import make_reference_project
+
+
+def rules(*pairs: tuple[str, str]) -> tuple[PathRule, ...]:
+    return tuple(PathRule(p, a) for p, a in pairs)
+
+
+class PrecedenceTest(unittest.TestCase):
+    """Table tests for the precedence rules in patterns.py."""
+
+    def test_table(self) -> None:
+        # (rules as (matched path, pattern, access), path to decide, expected)
+        cases = [
+            (
+                "deeper match wins",
+                [("src", "src", "read-write"), ("src/secret", "src/secret", "hidden")],
+                "src/secret/a.txt",
+                "hidden",
+            ),
+            (
+                "deeper match wins, even if less restrictive",
+                [
+                    ("msgs", "msgs", "hidden"),
+                    ("msgs/public", "msgs/public", "read-write"),
+                ],
+                "msgs/public/x",
+                "read-write",
+            ),
+            (
+                "same depth: more literal parts win",
+                [
+                    ("trials/t1/x", "trials/*/x", "hidden"),
+                    ("trials/t1/x", "trials/t1/x", "read-only"),
+                ],
+                "trials/t1/x",
+                "read-only",
+            ),
+            (
+                "full tie: hidden wins",
+                [("ab", "a*", "read-write"), ("ab", "*b", "hidden")],
+                "ab",
+                "hidden",
+            ),
+            (
+                "full tie: most restrictive wins",
+                [("docs", "do*", "read-write"), ("docs", "*cs", "read-only")],
+                "docs",
+                "read-only",
+            ),
+            (
+                "file match beats folder match",
+                [("src", "src", "read-write"), ("src/k.pem", "**/*.pem", "hidden")],
+                "src/k.pem",
+                "hidden",
+            ),
+            ("no rule applies", [("src", "src", "read-write")], "docs/x", None),
+        ]
+        for name, matched, path, expected in cases:
+            matches: dict[str, list[PathRule]] = {}
+            for rel, pattern, access in matched:
+                matches.setdefault(rel, []).append(PathRule(pattern, access))
+            rule = winning_rule(path, matches)
+            with self.subTest(name):
+                self.assertEqual(rule.access if rule else None, expected)
+
+    def test_tie_with_equal_literals_hidden_wins_both_orders(self) -> None:
+        for order in (1, -1):
+            pair = [PathRule("a/*", "read-write"), PathRule("*/b", "hidden")][::order]
+            rule = winning_rule("a/b", {"a/b": pair})
+            assert rule is not None
+            self.assertEqual(rule.access, "hidden")
+
+
+class ExpandTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = make_reference_project(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_star_matches_one_part(self) -> None:
+        self.assertEqual(
+            expand(self.root, "trials/*/third_party/msgs"),
+            ["trials/t1/third_party/msgs", "trials/t2/third_party/msgs"],
+        )
+
+    def test_double_star_matches_any_depth(self) -> None:
+        self.assertEqual(expand(self.root, "**/util.py"), ["src/sub/util.py"])
+        self.assertIn(".env", expand(self.root, "**/.env"))
+
+    def test_never_walks_through_a_symlink(self) -> None:
+        self.assertEqual(expand(self.root, "**/secret.csv"), [])
+        self.assertEqual(expand(self.root, "data/*"), [])
+        self.assertEqual(expand(self.root, "data"), ["data"])  # the link itself
+
+    def test_new_folders_are_picked_up_at_every_run(self) -> None:
+        (self.root / "trials/t3/third_party/msgs").mkdir(parents=True)
+        self.assertEqual(len(expand(self.root, "trials/*/third_party/msgs")), 3)
+
+
+class PlanTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = make_reference_project(Path(self.tmp.name))
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def plan(self, mode: str, *pairs: tuple[str, str]) -> tuple[list[Mount], list[str]]:
+        result = build_plan(self.root, Config(mode=mode, paths=rules(*pairs)))
+        return list(result.mounts), list(result.notes)
+
+    def test_reference_case_in_open_mode(self) -> None:
+        mounts, notes = self.plan(
+            "open",
+            ("data", "hidden"),
+            ("trials/*/third_party/msgs", "hidden"),
+            ("results", "hidden"),
+        )
+        self.assertEqual(
+            mounts,
+            [
+                Mount("results", "hidden", True),
+                Mount("trials/t1/third_party/msgs", "hidden", True),
+                Mount("trials/t2/third_party/msgs", "hidden", True),
+            ],
+        )
+        self.assertTrue(any("outside the project" in n for n in notes))
+
+    def test_sealed_mode_mounts_only_listed_paths(self) -> None:
+        mounts, _ = self.plan(
+            "sealed",
+            ("src", "read-write"),
+            ("docs", "read-only"),
+            ("results", "scratch"),
+            ("trials/*/third_party/msgs", "hidden"),  # not in the box anyway
+        )
+        self.assertEqual(
+            mounts,
+            [
+                Mount("docs", "read-only", True),
+                Mount("results", "scratch", True),
+                Mount("src", "read-write", True),
+            ],
+        )
+
+    def test_nested_rules_mount_parent_then_child(self) -> None:
+        mounts, _ = self.plan(
+            "sealed",
+            ("src", "read-write"),
+            ("src/sub", "hidden"),
+            ("**/.env", "hidden"),
+        )
+        self.assertEqual(
+            mounts, [Mount("src", "read-write", True), Mount("src/sub", "hidden", True)]
+        )
+
+    def test_hidden_file_in_open_mode(self) -> None:
+        mounts, _ = self.plan("open", ("**/.env", "hidden"))
+        self.assertEqual(mounts, [Mount(".env", "hidden", False)])
+
+    def test_missing_literal_path_fails_closed(self) -> None:
+        with self.assertRaisesRegex(PlanError, "not in the project"):
+            self.plan("open", ("resutls", "hidden"))
+
+    def test_missing_wildcard_is_only_a_note(self) -> None:
+        _, notes = self.plan("open", ("nothing/*", "hidden"))
+        self.assertEqual(notes, ["nothing matches nothing/* yet"])
+
+    def test_pattern_through_a_link_fails_closed(self) -> None:
+        with self.assertRaisesRegex(PlanError, "goes through the link data"):
+            self.plan("open", ("data/secret.csv", "hidden"))
+
+    def test_opening_an_outside_link_is_refused(self) -> None:
+        with self.assertRaisesRegex(PlanError, "outside the project"):
+            self.plan("sealed", ("data", "read-only"))
+
+    def test_hidden_inside_link_hides_its_real_target(self) -> None:
+        (self.root / "msgs-link").symlink_to("trials/t1/third_party/msgs")
+        mounts, notes = self.plan("open", ("msgs-link", "hidden"))
+        self.assertEqual(mounts, [Mount("trials/t1/third_party/msgs", "hidden", True)])
+        self.assertTrue(any("hiding its real target" in n for n in notes))
+
+    def test_opening_an_inside_link_is_refused(self) -> None:
+        # In sealed mode this would mount the link's (possibly hidden) target.
+        (self.root / "msgs-link").symlink_to("trials/t1/third_party/msgs")
+        with self.assertRaisesRegex(PlanError, "Put the rule on the real path"):
+            self.plan("sealed", ("msgs-link", "read-only"))
+
+    def test_scratch_on_a_file_is_refused(self) -> None:
+        with self.assertRaisesRegex(PlanError, "only on folders"):
+            self.plan("sealed", ("docs/guide.md", "scratch"))
+
+
+if __name__ == "__main__":
+    unittest.main()
