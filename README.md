@@ -20,7 +20,9 @@ The full design is in [PLAN-coopedup.md](PLAN-coopedup.md).
   on your computer later (git hooks, editor tasks, Claude files).
 - `coopedup verify`: proves the box hides what it should, with a ✅/❌ per
   check. Asks before writing its test files, and always removes them.
-- Not yet: the GUI (Phase 4).
+- `coopedup gui`: the setup page in your browser. Click files and folders
+  to open holes, choose websites and secrets, review the diff, save.
+- Not yet: the live view (Phase 5).
 
 ## Development
 

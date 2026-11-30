@@ -6,11 +6,11 @@
 
 Mode **sealed**: only the paths below are in the box. Anything else in the project, including new files, stays out. Files the agent creates outside these paths are lost when the box stops.
 
-- `src`: can read and change
-- `docs`: can read, not change
-- `results`: sees an empty folder it can write in; **lost when the box stops**
-- `trials/*/third_party/msgs`: hidden: appears empty
-- `data`: hidden: appears empty
+- `src`: the agent can read and change it
+- `docs`: the agent can read it, not change it
+- `results`: the agent sees an empty folder it can write in; **lost when the box stops**
+- `trials/*/third_party/msgs`: hidden: the agent sees it empty
+- `data`: hidden: the agent sees it empty
 
 When rules overlap: the rule for the deepest path wins; at the same depth, the one with fewer wildcards wins; if still tied, the most restrictive wins (hidden, then scratch, then read-only, then read-write).
 

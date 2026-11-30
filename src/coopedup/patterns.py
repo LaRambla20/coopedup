@@ -85,6 +85,8 @@ class Plan:
     mounts: tuple[Mount, ...]  # parents before children
     notes: tuple[str, ...]
     protected: tuple[str, ...] = ()  # protected paths visible (read-only) in the box
+    # For each path passed as `explain`: (path, access or None, deciding rule)
+    explained: tuple[tuple[str, str | None, str | None], ...] = ()
 
 
 def literal_parts(pattern: str) -> int:
@@ -174,8 +176,12 @@ def expand(root: Path, pattern: str) -> list[str]:
     return sorted(found)
 
 
-def build_plan(root: Path, config: Config) -> Plan:
-    """Turn the config into the list of mounts for this run. Fails closed."""
+def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
+    """Turn the config into the list of mounts for this run. Fails closed.
+
+    ``explain``: paths to report on (for the GUI), with the same logic as the
+    mounts, so the page never has to re-implement it.
+    """
     root = root.resolve()
     notes: list[str] = []
     matches: dict[str, list[PathRule]] = {}
@@ -256,7 +262,27 @@ def build_plan(root: Path, config: Config) -> Plan:
             if access(rel) == "read-only" and not (root / rel).is_symlink()
         )
     )
-    return Plan(tuple(mounts), tuple(notes), visible_protected)
+
+    def shown(rel: str) -> str | None:
+        """What the box shows. A link that leads outside leads nowhere, and
+        something hidden inside a place that is out of the box is out too."""
+        path = root / rel
+        if path.is_symlink() and not path.resolve().is_relative_to(root):
+            return None
+        here = access(rel)
+        if here == "hidden" and rel and shown(rel.rpartition("/")[0]) is None:
+            return None
+        return here
+
+    explained = tuple(
+        (
+            rel,
+            shown(rel),
+            w.pattern if (w := winning_rule(rel, matches)) else None,
+        )
+        for rel in explain
+    )
+    return Plan(tuple(mounts), tuple(notes), visible_protected, explained)
 
 
 def _entries(directory: Path) -> list[os.DirEntry[str]]:

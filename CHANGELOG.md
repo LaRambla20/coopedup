@@ -1,5 +1,29 @@
 # Changelog
 
+## Phase 4: setup GUI
+
+- `coopedup gui [--no-browser]`: a local page with the box, the project
+  tree and the files around the box, the cloud of websites, and the keys.
+  Screens: welcome (setup checks, sealed or open), your box, review & save
+  (plain words, known limits, full diff), next steps.
+- Click a file or folder to make it hidden, read-only, read & write or
+  scratch; "same rule for every one like this" suggests wildcard patterns
+  with how many paths each matches now. Protected paths show a lock.
+- The server decides everything with the same code as the CLI; the page
+  only displays. Rule 6: 127.0.0.1 only, random port, token in the URL,
+  Host and Origin checks, no CORS, strict content security policy.
+- A broken `config.json` is shown in plain words; the page starts fresh.
+- A Close button; Ctrl+C in the terminal also stops it. Either way the
+  page switches to a "coopedup has stopped" screen.
+- A ◆ badge on top-level folders (on the tile and in the tree) when
+  something inside is handled differently; hover it for the list.
+- Folder and file icons on the tiles, and a generic agent symbol in the
+  box (no product logos).
+- "Out of the box" is the darkest look, "hidden" a grey wall; a key under
+  the picture explains every look and badge with a short example.
+- Browser (Playwright) tests are not included yet; the server has unit
+  tests, including the rule 6 checks.
+
 ## Phase 3: verify ("Prove it")
 
 - `coopedup verify [--yes]`: asks, then writes a random canary into every

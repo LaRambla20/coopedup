@@ -625,6 +625,9 @@ Each phase ends with passing tests and a short demo for the user.
   - `unittest` tests for the HTTP handlers, including Host/Origin rejection and token checks
   - a few Playwright tests (dev-only dependency, not shipped) for: open a
     hole, add a wildcard rule, save, check `config.json`
+    (Deferred in Phase 4: Playwright downloads a browser of about 150 MB.
+    The flow was checked by hand in Chrome instead. Add the tests when the
+    user wants them.)
 
 ### Phase 5: Live view
 - `coopedup monitor` inside the container: inotify watcher, DNS logging,

@@ -2,10 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>coopedup</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>coopedup</h1>
-<p>Keep your agent in a cage. The setup page arrives in Phase 4.</p>
+<header>
+  <div class="brand"><b>coopedup</b><span>keep your agent in a cage</span></div>
+  <nav id="steps" aria-label="Steps"></nav>
+  <div id="project"></div>
+  <button id="close" title="Stop coopedup's setup page">Close</button>
+</header>
+<div id="banner" role="alert" hidden></div>
+<main id="app"><p class="loading">Loading your project…</p></main>
+<script src="app.js"></script>
 </body>
 </html>

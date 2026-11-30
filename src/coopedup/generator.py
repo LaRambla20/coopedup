@@ -23,18 +23,32 @@ GITATTRIBUTES_LINE = ".coopedup/** text eol=lf"
 WRITABLE = (".coopedup/", ".claude/settings.json", ".gitattributes")
 
 
+# What each access means for the agent, in plain words (README and GUI).
+ACCESS_WORDS = {
+    "read-write": "the agent can read and change it",
+    "read-only": "the agent can read it, not change it",
+    "scratch": "the agent sees an empty folder it can write in; "
+    "**lost when the box stops**",
+    "hidden": "hidden: the agent sees it empty",
+}
+
+
 class GenerateError(ValueError):
     """A file can't be generated safely. The message is meant for the user."""
 
 
-def project_files(project: Path) -> dict[str, str]:
+def project_files(project: Path, config: Config | None = None) -> dict[str, str]:
     """Every file ``generate`` would write, keyed by project-relative path.
 
-    A missing config is created with safe defaults (rule 2).
+    With ``config`` (from the GUI), that config is written too. Without it,
+    the config on disk is used, and a missing one is created with safe
+    defaults (rule 2).
     """
     config_file = project / CONFIG_PATH
     files: dict[str, str] = {}
-    if config_file.exists():
+    if config is not None:
+        files[CONFIG_PATH.as_posix()] = config.to_json()
+    elif config_file.exists():
         config = load_config(config_file)
     else:
         config = Config()
@@ -141,12 +155,7 @@ def merge_settings(existing: str | None, rules: list[str]) -> str:
 
 def readme(config: Config) -> str:
     sealed = config.mode == "sealed"
-    words = {
-        "read-write": "can read and change",
-        "read-only": "can read, not change",
-        "scratch": "sees an empty folder it can write in; **lost when the box stops**",
-        "hidden": "hidden: appears empty",
-    }
+    words = ACCESS_WORDS
     paths = [f"- `{r.pattern}`: {words[r.access]}" for r in config.paths] or [
         "- nothing listed"
     ]

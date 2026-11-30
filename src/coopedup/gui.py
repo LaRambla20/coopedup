@@ -1,0 +1,328 @@
+"""`coopedup gui`: the local setup page (plan sections 5 and Phase 4).
+
+Rule 6: listens on 127.0.0.1 only, on a random port; every data request
+needs the random token from the printed URL; requests with a wrong Host or
+Origin header are refused (DNS rebinding); no CORS headers are ever sent.
+Rule 7: it reads names, sizes, types and link targets, never file contents.
+All decisions come from the same code as the CLI; the page only displays.
+"""
+
+from __future__ import annotations
+
+import difflib
+import hmac
+import json
+import os
+import secrets
+import sys
+import threading
+import webbrowser
+from collections.abc import Callable
+from dataclasses import asdict
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from coopedup.assets import read_asset, read_bytes
+from coopedup.config import (
+    CONFIG_PATH,
+    REQUIRED_DOMAINS,
+    Config,
+    ConfigError,
+    check_pattern,
+    load_config,
+    parse_config,
+)
+from coopedup.doctor import collect, evaluate
+from coopedup.generator import (
+    ACCESS_WORDS,
+    GenerateError,
+    check_writable,
+    project_files,
+)
+from coopedup.patterns import PROTECTED, PlanError, build_plan, expand, match
+from coopedup.scanner import scan
+
+TOKEN_HEADER = "X-Coopedup-Token"  # noqa: S105 (a header name)
+MAX_BODY = 1 << 20
+STATIC = {
+    "/app.js": ("web/app.js", "text/javascript; charset=utf-8"),
+    "/style.css": ("web/style.css", "text/css; charset=utf-8"),
+}
+# Common extra domains, offered as switches in the cloud.
+DOMAIN_GROUPS = {
+    "Python packages": ["pypi.org", "files.pythonhosted.org"],
+    "npm packages": ["registry.npmjs.org"],
+    "GitHub": [
+        "github.com",
+        "api.github.com",
+        "codeload.github.com",
+        "objects.githubusercontent.com",
+    ],
+}
+SECURITY_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'none'"
+    ),
+}
+
+
+class GuiServer(ThreadingHTTPServer):
+    def __init__(self, project: Path) -> None:
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.project = project.resolve()
+        self.token = secrets.token_urlsafe(32)
+        self.paths: list[str] = []  # from the last scan, for previews
+
+    @property
+    def port(self) -> int:
+        return int(self.server_address[1])
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/?token={self.token}"
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: GuiServer
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        pass  # no request log in the terminal
+
+    # ---- rule 6 ----
+
+    def _guard(self, *, token: bool) -> bool:
+        hosts = {f"127.0.0.1:{self.server.port}", f"localhost:{self.server.port}"}
+        if self.headers.get("Host") not in hosts:
+            return self._refuse("wrong Host header")
+        origin = self.headers.get("Origin")
+        if origin is not None and origin not in {f"http://{h}" for h in hosts}:
+            return self._refuse("wrong Origin header")
+        if token:
+            given = self.headers.get(TOKEN_HEADER) or "".join(
+                parse_qs(urlparse(self.path).query).get("token", [])
+            )
+            if not hmac.compare_digest(given.encode(), self.server.token.encode()):
+                return self._refuse(
+                    "missing or wrong token: open the link "
+                    "coopedup printed in your terminal"
+                )
+        return True
+
+    def _refuse(self, why: str) -> bool:
+        self._send(HTTPStatus.FORBIDDEN, why.encode(), "text/plain; charset=utf-8")
+        return False
+
+    def _send(self, status: HTTPStatus, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        for name, value in SECURITY_HEADERS.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, data: object, status: HTTPStatus = HTTPStatus.OK) -> None:
+        self._send(status, json.dumps(data).encode(), "application/json")
+
+    # ---- requests ----
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = urlparse(self.path).path
+        if path in STATIC:  # program files, no project data: no token needed
+            if self._guard(token=False):
+                name, kind = STATIC[path]
+                self._send(HTTPStatus.OK, read_bytes(name), kind)
+        elif path == "/":
+            if self._guard(token=True):
+                page = read_asset("web/index.html")
+                self._send(HTTPStatus.OK, page.encode(), "text/html; charset=utf-8")
+        elif path == "/api/state":
+            if self._guard(token=True):
+                self._answer(state, None)
+        elif path == "/api/ping":  # the page checks we're still running
+            if self._guard(token=True):
+                self._json({"ok": True})
+        elif self._guard(token=False):
+            self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain")
+
+    def do_POST(self) -> None:  # noqa: N802
+        if not self._guard(token=True):
+            return
+        if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+            self._refuse("expected application/json")
+            return
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY:
+            self._refuse("request too large")
+            return
+        try:
+            body = json.loads(self.rfile.read(length) or b"null")
+        except json.JSONDecodeError:
+            self._json({"error": "not valid JSON"}, HTTPStatus.BAD_REQUEST)
+            return
+        actions: dict[str, Callable[[GuiServer, object], Any]] = {
+            "/api/preview": preview,
+            "/api/save": save,
+            "/api/expand": count,
+            "/api/close": close,
+        }
+        action = actions.get(urlparse(self.path).path)
+        if action is None:
+            self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain")
+            return
+        self._answer(action, body)
+
+    def _answer(self, action: Callable[[GuiServer, object], Any], body: object) -> None:
+        """Run an action; every failure becomes a readable error, never a
+        dropped connection."""
+        try:
+            result = action(self.server, body)
+        except (ConfigError, PlanError, GenerateError) as e:
+            self._json({"error": str(e)})
+        except Exception as e:  # noqa: BLE001 (show the page something useful)
+            self._json(
+                {"error": f"unexpected problem: {e}"}, HTTPStatus.INTERNAL_SERVER_ERROR
+            )
+        else:
+            self._json(result)
+
+
+# ---- what the page asks for ----
+
+
+def state(server: GuiServer, _body: object = None) -> dict[str, Any]:
+    project = server.project
+    config_file = project / CONFIG_PATH
+    config, config_error = Config(), None
+    if config_file.exists():
+        try:
+            config = load_config(config_file)
+        except ConfigError as e:  # show it and start fresh; saving shows a diff
+            config_error = str(e)
+    entries = scan(project)
+    server.paths = [e.path for e in entries]
+    return {
+        "project": str(project),
+        "configExists": config_file.exists(),
+        "configError": config_error,
+        "config": config.to_dict(),
+        "entries": [asdict(e) for e in entries],
+        "doctor": [asdict(c) for c in evaluate(collect())],
+        "requiredDomains": list(REQUIRED_DOMAINS[config.agent]),
+        "groups": DOMAIN_GROUPS,
+        "accessWords": ACCESS_WORDS,
+    }
+
+
+def preview(server: GuiServer, body: object) -> dict[str, Any]:
+    """What a config would do, without writing anything."""
+    config = parse_config(body)
+    plan = build_plan(server.project, config, explain=server.paths)
+    files = project_files(server.project, config)
+    diffs, changed = [], []
+    for rel, new in files.items():
+        check_writable(rel)
+        path = server.project / rel
+        old = path.read_text(encoding="utf-8") if path.exists() else None
+        if old != new:
+            changed.append(rel)
+            diffs.append(
+                "".join(
+                    difflib.unified_diff(
+                        (old or "").splitlines(keepends=True),
+                        new.splitlines(keepends=True),
+                        fromfile=f"a/{rel}" if old is not None else "/dev/null",
+                        tofile=f"b/{rel}",
+                    )
+                )
+            )
+    return {
+        "access": {rel: [acc, rule] for rel, acc, rule in plan.explained},
+        "protected": {rel: _reason(rel) for rel in server.paths if _reason(rel)},
+        "notes": list(plan.notes),
+        "changed": changed,
+        "diff": "".join(diffs),
+        "domains": list(config.domains),
+    }
+
+
+def save(server: GuiServer, body: object) -> dict[str, Any]:
+    """Write the config and the generated files (the page showed the diff)."""
+    config = parse_config(body)
+    build_plan(server.project, config)  # fail closed before writing anything
+    written = []
+    for rel, new in project_files(server.project, config).items():
+        check_writable(rel)
+        path = server.project / rel
+        if not path.exists() or path.read_text(encoding="utf-8") != new:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(new, encoding="utf-8")
+            written.append(rel)
+    return {"written": written}
+
+
+def count(server: GuiServer, body: object) -> dict[str, Any]:
+    """How many paths each wildcard pattern matches right now."""
+    if not isinstance(body, list) or len(body) > 50:
+        raise ConfigError("expected a list of up to 50 patterns")
+    return {
+        "counts": {
+            check_pattern(p, "pattern"): len(expand(server.project, str(p)))
+            for p in body
+        }
+    }
+
+
+def close(server: GuiServer, _body: object = None) -> dict[str, Any]:
+    """The page's Close button: answer first, then stop the server."""
+    threading.Thread(target=server.shutdown, daemon=True).start()
+    return {"closed": True}
+
+
+def _reason(rel: str) -> str | None:
+    for pattern, reason in PROTECTED:
+        if match(pattern, rel):
+            return reason
+    return None
+
+
+def _open_quietly(url: str) -> None:
+    """Open the browser without letting its own log lines into our terminal
+    (Chrome prints alarming but harmless messages when handed a link)."""
+    sys.stdout.flush()
+    sys.stderr.flush()
+    saved = os.dup(1), os.dup(2)
+    null = os.open(os.devnull, os.O_WRONLY)
+    try:
+        os.dup2(null, 1)
+        os.dup2(null, 2)
+        webbrowser.open(url)
+    finally:
+        os.dup2(saved[0], 1)
+        os.dup2(saved[1], 2)
+        for fd in (*saved, null):
+            os.close(fd)
+
+
+def gui(project: Path, *, open_browser: bool) -> int:
+    server = GuiServer(project)
+    print(f"coopedup: the setup page is at\n  {server.url}")
+    print("Only this computer can open it. Press Ctrl+C here to stop.", flush=True)
+    if open_browser:
+        _open_quietly(server.url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print()
+    finally:
+        server.server_close()
+    print("coopedup: the setup page is closed.")
+    return 0

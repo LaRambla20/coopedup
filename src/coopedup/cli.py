@@ -12,6 +12,7 @@ from coopedup import __version__
 from coopedup.config import CONFIG_PATH, ConfigError, load_config
 from coopedup.doctor import doctor
 from coopedup.generator import GenerateError, check_writable, project_files
+from coopedup.gui import gui
 from coopedup.patterns import PlanError, build_plan
 from coopedup.runner import run
 from coopedup.scanner import scan
@@ -61,6 +62,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     commands.add_parser("doctor", help="check Docker and the rest of your setup")
 
+    gu = commands.add_parser("gui", help="open the setup page in your browser")
+    gu.add_argument("--project", type=Path, default=Path.cwd())
+    gu.add_argument("--no-browser", action="store_true", help="only print the link")
+
     vf = commands.add_parser(
         "verify",
         help="prove the box hides what it should",
@@ -85,6 +90,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run(args.project, "exec", list(args.cmd))
         if args.command == "doctor":
             return doctor()
+        if args.command == "gui":
+            return gui(args.project, open_browser=not args.no_browser)
         if args.command == "verify":
             return verify(args.project, yes=args.yes)
     except (ConfigError, PlanError, GenerateError) as e:

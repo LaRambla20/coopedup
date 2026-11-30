@@ -1,0 +1,224 @@
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from typing import Any
+
+from coopedup.config import Config, PathRule
+from coopedup.gui import TOKEN_HEADER, GuiServer
+from tests.fixtures import make_reference_project
+
+
+class GuiTest(unittest.TestCase):
+    """Rule 6: local only, token, Host and Origin checks, no CORS."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = make_reference_project(Path(self.tmp.name))
+        self.server = GuiServer(self.root)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.host = f"127.0.0.1:{self.server.port}"
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.tmp.cleanup()
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: object = None,
+        *,
+        token: str | None = "good",
+        headers: dict[str, str] | None = None,
+    ) -> tuple[int, dict[str, str], bytes]:
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=10)
+        all_headers = {"Host": self.host}
+        if token == "good":
+            all_headers[TOKEN_HEADER] = self.server.token
+        elif token is not None:
+            all_headers[TOKEN_HEADER] = token
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            all_headers["Content-Type"] = "application/json"
+        all_headers.update(headers or {})
+        conn.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+        for name, value in all_headers.items():
+            conn.putheader(name, value)
+        conn.putheader("Content-Length", str(len(data or b"")))
+        conn.endheaders(data)
+        response = conn.getresponse()
+        result = response.status, dict(response.getheaders()), response.read()
+        conn.close()
+        return result
+
+    def json(self, method: str, path: str, body: object = None) -> Any:
+        status, _, data = self.request(method, path, body)
+        self.assertEqual(status, 200, data)
+        return json.loads(data)
+
+    # ---- rule 6 ----
+
+    def test_listens_on_localhost_only(self) -> None:
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+        self.assertNotEqual(self.server.port, 0)
+        self.assertIn(self.server.token, self.server.url)
+
+    def test_token_required(self) -> None:
+        self.assertEqual(self.request("GET", "/api/state", token=None)[0], 403)
+        self.assertEqual(self.request("GET", "/api/state", token="wrong")[0], 403)
+        self.assertEqual(self.request("GET", "/", token=None)[0], 403)
+        page = f"/?token={self.server.token}"
+        self.assertEqual(self.request("GET", page, token=None)[0], 200)
+        self.assertEqual(self.request("POST", "/api/save", {}, token=None)[0], 403)
+
+    def test_wrong_host_is_refused(self) -> None:
+        # DNS rebinding: an attacker's name pointing at 127.0.0.1
+        headers = {"Host": f"evil.example:{self.server.port}"}
+        self.assertEqual(self.request("GET", "/api/state", headers=headers)[0], 403)
+        self.assertEqual(self.request("GET", "/app.js", headers=headers)[0], 403)
+
+    def test_wrong_origin_is_refused(self) -> None:
+        headers = {"Origin": "http://evil.example"}
+        status = self.request(
+            "POST", "/api/preview", Config().to_dict(), headers=headers
+        )
+        self.assertEqual(status[0], 403)
+        good = {"Origin": f"http://{self.host}"}
+        status = self.request("POST", "/api/preview", Config().to_dict(), headers=good)
+        self.assertEqual(status[0], 200)
+
+    def test_no_cors_headers(self) -> None:
+        for path in ("/api/state", "/app.js"):
+            _, headers, _ = self.request(
+                "GET", path, headers={"Origin": f"http://{self.host}"}
+            )
+            self.assertFalse(
+                any(h.lower().startswith("access-control") for h in headers)
+            )
+        status, headers, _ = self.request("OPTIONS", "/api/save")
+        self.assertNotEqual(status, 200)
+        self.assertFalse(any(h.lower().startswith("access-control") for h in headers))
+
+    def test_post_needs_json(self) -> None:
+        status, _, _ = self.request(
+            "POST", "/api/save", None, headers={"Content-Type": "text/plain"}
+        )
+        self.assertEqual(status, 403)
+
+    def test_static_files_and_security_headers(self) -> None:
+        status, headers, body = self.request("GET", "/app.js", token=None)
+        self.assertEqual(status, 200)
+        self.assertIn(b"textContent", body)
+        self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+
+    def test_no_product_logos_ship(self) -> None:
+        # A generic agent symbol is drawn in the page; no third-party logos.
+        status, _, _ = self.request("GET", "/images/claude-code-logo.png", token=None)
+        self.assertEqual(status, 404)
+        web = Path(__file__).parent.parent / "src" / "coopedup" / "web"
+        self.assertEqual(
+            [p for p in web.rglob("*") if p.suffix in (".png", ".svg")], []
+        )
+
+    def test_ping_needs_the_token(self) -> None:
+        self.assertEqual(self.json("GET", "/api/ping"), {"ok": True})
+        self.assertEqual(self.request("GET", "/api/ping", token=None)[0], 403)
+
+    def test_close_stops_the_server(self) -> None:
+        self.assertEqual(self.request("POST", "/api/close", {}, token=None)[0], 403)
+        self.assertEqual(self.json("POST", "/api/close", {}), {"closed": True})
+        self.thread.join(timeout=5)
+        self.assertFalse(self.thread.is_alive(), "the server kept running")
+
+    # ---- what the page gets ----
+
+    def test_state_never_contains_file_contents(self) -> None:
+        # Rule 7: names, sizes, types and link targets only
+        state = self.json("GET", "/api/state")
+        self.assertNotIn("content\n", json.dumps(state))
+        paths = {e["path"] for e in state["entries"]}
+        self.assertIn("trials/t1/third_party/msgs/m1.txt", paths)
+        self.assertFalse(state["configExists"])
+        self.assertEqual(state["config"]["mode"], "sealed")
+
+    def test_broken_config_is_reported_not_dropped(self) -> None:
+        (self.root / ".coopedup").mkdir()
+        (self.root / ".coopedup/config.json").write_text('{"version": 1}')
+        state = self.json("GET", "/api/state")
+        self.assertIn("missing the key", state["configError"])
+        self.assertEqual(state["config"]["mode"], "sealed")  # a fresh, safe start
+
+    def test_preview_explains_with_the_cli_logic(self) -> None:
+        self.json("GET", "/api/state")  # the page always loads the state first
+        config = Config(
+            mode="open",
+            paths=(
+                PathRule("trials/*/third_party/msgs", "hidden"),
+                PathRule("docs", "read-only"),
+            ),
+        )
+        preview = self.json("POST", "/api/preview", config.to_dict())
+        access = preview["access"]
+        self.assertEqual(
+            access["trials/t2/third_party/msgs/m2.txt"],
+            ["hidden", "trials/*/third_party/msgs"],
+        )
+        self.assertEqual(access["docs/guide.md"], ["read-only", "docs"])
+        self.assertEqual(access["src/main.py"], ["read-write", None])
+        self.assertEqual(access[".env"], ["read-only", None])  # protected
+        self.assertEqual(access["data"], [None, None])  # leads outside: nowhere
+        self.assertIn(".env", preview["protected"])
+        self.assertIn(".coopedup/config.json", preview["changed"])
+        self.assertFalse((self.root / ".coopedup").exists(), "preview wrote files")
+
+    def test_preview_reports_errors_in_plain_words(self) -> None:
+        bad = Config(paths=(PathRule("resutls", "hidden"),)).to_dict()
+        self.assertIn(
+            "not in the project", self.json("POST", "/api/preview", bad)["error"]
+        )
+        bad = {"version": 1}
+        self.assertIn(
+            "missing the key", self.json("POST", "/api/preview", bad)["error"]
+        )
+
+    def test_save_writes_only_allowed_files(self) -> None:
+        config = Config(mode="sealed", paths=(PathRule("src", "read-write"),))
+        written = self.json("POST", "/api/save", config.to_dict())["written"]
+        self.assertIn(".coopedup/config.json", written)
+        for rel in written:
+            self.assertTrue(
+                rel.startswith(".coopedup/")
+                or rel in (".claude/settings.json", ".gitattributes"),
+                rel,
+            )
+        saved = json.loads((self.root / ".coopedup/config.json").read_text())
+        self.assertEqual(saved, config.to_dict())
+        again = self.json("POST", "/api/save", config.to_dict())
+        self.assertEqual(again["written"], [])
+
+    def test_save_refuses_a_config_that_fails(self) -> None:
+        bad = Config(paths=(PathRule("data", "read-only"),)).to_dict()  # outside link
+        self.assertIn(
+            "outside the project", self.json("POST", "/api/save", bad)["error"]
+        )
+        self.assertFalse((self.root / ".coopedup").exists())
+
+    def test_expand_counts_matches(self) -> None:
+        counts = self.json(
+            "POST", "/api/expand", ["trials/*/third_party/msgs", "**/m1.txt"]
+        )
+        self.assertEqual(
+            counts["counts"], {"trials/*/third_party/msgs": 2, "**/m1.txt": 1}
+        )
+        self.assertIn("error", self.json("POST", "/api/expand", ["/etc"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

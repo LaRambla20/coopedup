@@ -112,7 +112,7 @@ def parse_config(data: object) -> Config:
     for i, item in enumerate(_list(top["paths"], "paths")):
         where = f"paths[{i}]"
         rule = _object(item, where, {"pattern", "access"}, optional={"note"})
-        pattern = _pattern(rule["pattern"], f"{where}.pattern")
+        pattern = check_pattern(rule["pattern"], f"{where}.pattern")
         if any(r.pattern == pattern for r in rules):
             raise ConfigError(f"{where}.pattern {pattern!r} is listed twice")
         access = _choice(rule["access"], f"{where}.access", ACCESS_LEVELS)
@@ -195,7 +195,7 @@ def _choice(value: object, where: str, allowed: tuple[str, ...]) -> str:
     return str(value)
 
 
-def _pattern(value: object, where: str) -> str:
+def check_pattern(value: object, where: str) -> str:
     pattern = _string(value, where)
     problem = None
     segments = pattern.split("/")

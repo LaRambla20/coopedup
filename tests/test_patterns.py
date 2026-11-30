@@ -163,6 +163,19 @@ class PlanTest(unittest.TestCase):
             mounts, [Mount("src", "read-write", True), Mount("src/sub", "hidden", True)]
         )
 
+    def test_hidden_inside_out_of_the_box_is_shown_as_out(self) -> None:
+        msgs = "trials/t1/third_party/msgs"
+        config = Config(
+            mode="sealed", paths=rules(("src", "read-write"), (msgs, "hidden"))
+        )
+        explained = dict(
+            (rel, acc)
+            for rel, acc, _ in build_plan(
+                self.root, config, explain=[msgs, "src"]
+            ).explained
+        )
+        self.assertEqual(explained, {msgs: None, "src": "read-write"})
+
     def test_hidden_file_in_open_mode(self) -> None:
         mounts, _ = self.plan("open", ("**/.env", "hidden"))
         self.assertEqual(mounts, [Mount(".env", "hidden", False)])
