@@ -24,14 +24,17 @@ RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
 
 # Scripts, allowlist and agent settings are owned by root, so nothing the
 # agent (uid 1000) runs can change them.
-COPY entrypoint.sh init-firewall.sh verify-masks.sh /usr/local/bin/
+COPY entrypoint.sh init-firewall.sh verify-masks.sh coopedup-hook /usr/local/bin/
+COPY monitor.py /usr/local/bin/coopedup-monitor
 COPY allowed-domains.txt masked-paths.txt /usr/local/etc/coopedup/
 COPY managed-settings.json /etc/claude-code/managed-settings.json
 RUN chown root:root /usr/local/bin/entrypoint.sh /usr/local/bin/init-firewall.sh \
-      /usr/local/bin/verify-masks.sh /usr/local/etc/coopedup/* \
+      /usr/local/bin/verify-masks.sh /usr/local/bin/coopedup-monitor \
+      /usr/local/bin/coopedup-hook /usr/local/etc/coopedup/* \
       /etc/claude-code/managed-settings.json \
  && chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/init-firewall.sh \
-      /usr/local/bin/verify-masks.sh \
+      /usr/local/bin/verify-masks.sh /usr/local/bin/coopedup-monitor \
+      /usr/local/bin/coopedup-hook \
  && chmod 0644 /usr/local/etc/coopedup/* /etc/claude-code/managed-settings.json
 
 # Avoid git "dubious ownership" errors on the mounted project

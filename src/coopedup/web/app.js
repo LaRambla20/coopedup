@@ -7,7 +7,7 @@
 const TOKEN = new URLSearchParams(location.search).get("token") || "";
 history.replaceState(null, "", "/"); // keep the token out of the address bar
 
-const STEPS = ["Welcome", "Your box", "Review & save", "Next steps"];
+const STEPS = ["Welcome", "Your box", "Review & save", "Next steps", "Live"];
 const AGENTS = { "claude-code": "Claude Code", "codex": "Codex" };
 const LOOK = {
   "hidden": { name: "Hidden", short: "hidden", words: "The agent sees an empty place here: a solid wall." },
@@ -19,6 +19,7 @@ const LOOK = {
 const S = {
   step: 0, data: null, config: null, preview: null, error: null,
   selected: null, open: new Set(), counts: {}, saved: null, notice: null,
+  live: { id: null, events: [], ended: false, source: null, flash: {}, onlyWalls: false, tile: null },
 };
 
 // ---------- helpers ----------
@@ -150,7 +151,7 @@ function render() {
   const steps = document.getElementById("steps");
   steps.replaceChildren(...STEPS.map((name, i) => h("button", {
     class: i === S.step ? "current" : null,
-    disabled: !S.data || (i === 3 && !S.saved),
+    disabled: !S.data || (i === 3 && !S.saved) || (i === 4 && !S.data.sessions.length && !S.data.live),
     onclick: () => { S.step = i; render(); },
   }, `${i + 1}. ${name}`)));
   if (S.data) { // only the folder name: screenshots shouldn't show your home path
@@ -164,7 +165,7 @@ function render() {
   banner.textContent = message ? `Problem: ${message}` : "";
   const app = document.getElementById("app");
   if (!S.data) return;
-  app.replaceChildren([welcome, mainScreen, review, nextSteps][S.step]());
+  app.replaceChildren([welcome, mainScreen, review, nextSteps, liveScreen][S.step]());
 }
 
 // ---------- 1. welcome ----------
@@ -334,8 +335,11 @@ function picture() {
     }[look];
     const name = baseName(entry.path);
     items.push(s("g", {
-      class: "tile", tabindex: 0,
-      onclick: () => { S.selected = entry.path; loadCounts(entry.path); render(); },
+      class: `tile ${flashClass(entry.path)}`, tabindex: 0,
+      onclick: () => {
+        if (S.step === 4) { S.live.tile = S.live.tile === entry.path ? null : entry.path; render(); return; }
+        S.selected = entry.path; loadCounts(entry.path); render();
+      },
     },
       s("title", {}, `${entry.path}: ${LOOK[look].name}`),
       s("rect", {
@@ -607,6 +611,142 @@ function nextSteps() {
       h("p", { class: "muted small" }, "These files are meant to be committed, so your teammates get the same box.")));
 }
 
+// ---------- 5. live view ----------
+// For awareness, not security: the box is the protection. Everything shown
+// here comes from the session log the server streams; the server has already
+// labelled each event with what the box gives that path.
+
+function openSession(id) {
+  const live = S.live;
+  if (live.source) live.source.close();
+  Object.assign(live, { id, events: [], ended: false, flash: {}, tile: null });
+  live.source = new EventSource(`/api/events?token=${encodeURIComponent(TOKEN)}&session=${encodeURIComponent(id)}`);
+  live.source.onmessage = (message) => {
+    let event;
+    try { event = JSON.parse(message.data); } catch { return; }
+    live.events.push(event);
+    const top = topOf(event);
+    if (top) live.flash[top] = { wall: !!event.wall, until: Date.now() + 1500 };
+    scheduleRender();
+  };
+  live.source.addEventListener("end", () => {
+    live.ended = true;
+    live.source.close();
+    scheduleRender();
+  });
+  render();
+}
+
+let renderQueued = false;
+function scheduleRender() { // at most a few redraws a second, however busy
+  if (renderQueued) return;
+  renderQueued = true;
+  setTimeout(() => { renderQueued = false; render(); }, 250);
+}
+setInterval(() => { // let flashes fade
+  if (S.step === 4 && Object.values(S.live.flash).some((f) => f.until > Date.now() - 600)) render();
+}, 500);
+
+function topOf(event) {
+  return event.kind === "file" && event.path ? event.path.split("/")[0] : null;
+}
+
+function flashClass(path) {
+  if (S.step !== 4) return "";
+  const flash = S.live.flash[path];
+  if (!flash || flash.until < Date.now()) return "";
+  return flash.wall ? "flash-wall" : "flash-ok";
+}
+
+const SOURCE_WORDS = { observed: "seen by coopedup", reported: "reported by the agent", system: "coopedup" };
+const OP_WORDS = { open: "opened", read: "read", write: "changed", create: "created", delete: "deleted" };
+
+function describe(event) {
+  if (event.kind === "file") {
+    const look = LOOK[event.access || "out"];
+    return [`${OP_WORDS[event.op] || event.op} ${event.path || "/workspace"}${event.n > 1 ? ` (×${event.n})` : ""}`,
+      event.wall ? `${look.name}: it found nothing` : look.name];
+  }
+  if (event.kind === "dns") return [`looked up ${event.name}`, event.allowed ? "allowed" : "blocked"];
+  if (event.kind === "tool") {
+    const phase = { try: "wants to use", ok: "used", failed: "failed with" }[event.phase] || event.phase;
+    return [`${phase} ${event.tool}${event.detail ? `: ${event.detail}` : ""}`, event.phase === "failed" ? "failed" : ""];
+  }
+  if (event.kind === "start") return ["the box started", `${event.watched} folders watched`];
+  return [event.message || event.kind, "warning"];
+}
+
+function liveScreen() {
+  const live = S.live;
+  const sessions = S.data.sessions;
+  const walls = live.events.filter((e) => e.wall);
+  const shown = live.events
+    .filter((e) => !live.onlyWalls || e.wall)
+    .filter((e) => !live.tile || topOf(e) === live.tile)
+    .slice(-300).reverse();
+  const names = new Map();
+  for (const e of live.events.filter((e) => e.kind === "dns")) {
+    const seen = names.get(e.name) || { allowed: e.allowed, n: 0 };
+    seen.n += 1;
+    names.set(e.name, seen);
+  }
+  return h("div", { class: "stack" },
+    h("div", { class: "row" },
+      h("h1", {}, "Live view"),
+      live.id ? h("span", { class: `badge ${live.ended ? "lock" : "changes"}` }, live.ended ? "finished" : "● live") : null,
+      h("select", { "aria-label": "Session", onchange: (ev) => openSession(ev.target.value) },
+        h("option", { value: "", disabled: true, selected: !live.id }, "Choose a session…"),
+        sessions.map((x) => h("option", { value: x.id, selected: x.id === live.id },
+          `${x.id.replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}/, "$1-$2-$3 $4:$5")} · ${x.mode}${x.ended ? "" : " (running)"} · ${x.events} events`)))),
+    h("p", { class: "muted" }, "This shows what the agent tried and what it got. It is for awareness: the box itself is what protects you. Connections made straight to an IP address, without a name, are blocked but not shown here."),
+    !live.id ? h("div", { class: "card" }, h("p", {}, "Start the agent with coopedup run to watch it here, or pick a past session above.")) :
+    h("div", { class: "layout live" },
+      h("div", { class: "card" },
+        h("h2", {}, "Counts"),
+        h("p", { class: "big" }, String(live.events.length), h("span", { class: "muted small" }, " events")),
+        h("p", { class: `big ${walls.length ? "bad" : ""}` }, String(walls.length), h("span", { class: "muted small" }, " blocked attempts")),
+        h("h2", {}, "Websites it looked up"),
+        names.size ? h("ul", { class: "plain small" }, [...names].map(([name, x]) => h("li", {},
+          `${x.allowed ? "✅" : "⛔"} `, h("code", {}, name), ` ×${x.n} `,
+          x.allowed ? null : h("button", { onclick: () => allowWebsite(name) }, "Allow next time"))))
+          : h("p", { class: "muted small" }, "None yet.")),
+      h("div", { class: "card picture" },
+        picture(),
+        h("p", { class: "muted small" }, "Tiles flash green when the agent uses something, red when it hits a wall. Click a tile to see only its events.")),
+      h("div", { class: "card" },
+        h("h2", {}, "What happened"),
+        h("div", { class: "row" },
+          h("label", { class: "toggle" },
+            h("input", { type: "checkbox", checked: live.onlyWalls, onchange: () => { live.onlyWalls = !live.onlyWalls; render(); } }),
+            h("span", {}, "Only things that hit a wall")),
+          live.tile ? h("button", { onclick: () => { live.tile = null; render(); } }, `Showing ${live.tile} only ✕`) : null),
+        h("table", { class: "events" }, h("tbody", {}, shown.map((e) => {
+          const [what, result] = describe(e);
+          return h("tr", { class: e.wall ? "wall" : null },
+            h("td", { class: "time" }, new Date(e.t * 1000).toLocaleTimeString()),
+            h("td", {}, what, h("div", { class: "muted small" }, SOURCE_WORDS[e.src] || e.src)),
+            h("td", {}, result,
+              e.wall && e.kind === "file" && e.path ? h("div", {}, h("button", { onclick: () => openInBox(e.path) }, "Open in the box editor")) : null));
+        }))),
+        shown.length ? null : h("p", { class: "muted small" }, "Nothing yet."))));
+}
+
+function allowWebsite(name) {
+  if (!S.config.network.allow.includes(name)) S.config.network.allow.push(name);
+  S.notice = `${name} will be allowed after you save and start the agent again.`;
+  S.step = 2;
+  changed();
+}
+
+function openInBox(path) {
+  const parts = path.split("/");
+  for (let i = 1; i < parts.length; i++) S.open.add(parts.slice(0, i).join("/"));
+  S.selected = S.data.entries.some((e) => e.path === path) ? path : parts[0];
+  S.step = 1;
+  loadCounts(S.selected);
+  render();
+}
+
 // ---------- closing ----------
 
 let pinger = null;
@@ -647,7 +787,8 @@ watchServer();
     S.data = await api("/api/state");
     if (S.data.error) throw new Error(S.data.error);
     S.config = S.data.config;
-    S.step = S.data.configExists && !S.data.configError ? 1 : 0;
+    S.step = S.data.live ? 4 : S.data.configExists && !S.data.configError ? 1 : 0;
+    if (S.data.live) openSession(S.data.live);
     await refresh();
     if (S.data.configError) {
       S.notice = `your .coopedup/config.json can't be used (${S.data.configError}). ` +

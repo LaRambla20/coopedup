@@ -116,3 +116,16 @@ pre.diff { background: #1e232b; color: #e6e9ef; padding: .9rem; border-radius: 1
 .copy code { padding: .45rem .7rem; font-size: .95rem; }
 .loading { color: var(--muted); }
 .closed { max-width: 36rem; margin: 15vh auto; text-align: center; }
+
+/* Live view */
+.layout.live { grid-template-columns: minmax(220px, 1fr) minmax(380px, 2fr) minmax(320px, 1.4fr); }
+@media (max-width: 1100px) { .layout.live { grid-template-columns: 1fr; } }
+.big { font-size: 1.8rem; font-weight: 700; margin: .2rem 0; }
+.big.bad { color: var(--bad); }
+.flash-ok rect { stroke: var(--rw); stroke-width: 5; }
+.flash-wall rect { stroke: var(--bad); stroke-width: 5; }
+table.events { border-collapse: collapse; width: 100%; font-size: .85rem; }
+table.events td { padding: .3rem .35rem; vertical-align: top; border-top: 1px solid #eef1f5; overflow-wrap: anywhere; }
+table.events td.time { white-space: nowrap; color: var(--muted); }
+table.events tr.wall td { background: #fdeeec; }
+select { font: inherit; padding: .3rem .5rem; border-radius: 7px; border: 1px solid var(--line); background: var(--card); }

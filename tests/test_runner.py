@@ -9,6 +9,7 @@ from coopedup.patterns import Mount, Plan, PlanError
 from coopedup.runner import (
     check_up_to_date,
     docker_run_args,
+    host_dns_servers,
     image_tag,
     plan_tsv,
     project_id,
@@ -36,6 +37,7 @@ def args_for(
         plan=plan,
         image="coopedup-proj:abc",
         plan_file=Path("/state/mounts.tsv"),
+        dns_file=Path("/state/upstream-dns.txt"),
         mode="agent",
         extra=extra or [],
         tty=False,
@@ -91,6 +93,29 @@ class DockerArgsTest(unittest.TestCase):
 
     def test_plan_file(self) -> None:
         self.assertEqual(plan_tsv(PLAN).splitlines()[0], "read-only\tdocs")
+
+
+class DnsTest(unittest.TestCase):
+    def test_box_uses_the_monitor_for_dns(self) -> None:
+        joined = " ".join(args_for(Config()))
+        self.assertIn("--dns 127.0.0.1", joined)
+        self.assertIn("target=/etc/coopedup/upstream-dns.txt,readonly", joined)
+
+    def test_host_dns_servers_like_docker(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            first, second = Path(tmp, "resolv.conf"), Path(tmp, "systemd.conf")
+            first.write_text("nameserver 127.0.0.53\noptions edns0\n")
+            second.write_text(
+                "nameserver 10.156.33.53\nnameserver 129.187.5.1\nnameserver fe80::1\n"
+            )
+            self.assertEqual(
+                host_dns_servers((first, second)), ["10.156.33.53", "129.187.5.1"]
+            )
+            first.write_text("nameserver 192.168.1.1\n")
+            self.assertEqual(host_dns_servers((first, second)), ["192.168.1.1"])
+            self.assertEqual(
+                host_dns_servers((Path(tmp, "missing"),)), ["8.8.8.8", "8.8.4.4"]
+            )
 
 
 class ProjectTest(unittest.TestCase):

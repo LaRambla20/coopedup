@@ -9,21 +9,29 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from coopedup.config import CONFIG_PATH, Config, load_config
 from coopedup.generator import GENERATED, project_files
+from coopedup.live import Recorder, end_session, new_session
 from coopedup.patterns import Plan, PlanError, build_plan
 from coopedup.tripwire import changes, report, snapshot
 
 # Root needs these for the firewall (NET_ADMIN, NET_RAW as in the reference),
-# to switch to uid 1000 (SETUID, SETGID) and to empty the bounding set on the
-# way (SETPCAP: prctl(2) PR_CAPBSET_DROP). The agent keeps none of them.
-CAPS = ("NET_ADMIN", "NET_RAW", "SETUID", "SETGID", "SETPCAP")
+# to run the box's DNS server on port 53 (NET_BIND_SERVICE), to switch to
+# uid 1000 (SETUID, SETGID) and to empty the bounding set on the way
+# (SETPCAP: prctl(2) PR_CAPBSET_DROP). The agent keeps none of them.
+CAPS = ("NET_ADMIN", "NET_RAW", "NET_BIND_SERVICE", "SETUID", "SETGID", "SETPCAP")
+UPSTREAM_IN_BOX = "/etc/coopedup/upstream-dns.txt"
+# Docker's own fallback when the computer has no usable DNS server listed.
+DOCKER_FALLBACK_DNS = ("8.8.8.8", "8.8.4.4")
 PLAN_IN_BOX = "/etc/coopedup/mounts.tsv"
 # "exec" explicitly: Docker's --tmpfs may default to noexec
 NODE = "uid=1000,gid=1000,mode=0755,exec"
@@ -80,15 +88,20 @@ def docker_run_args(
     plan: Plan,
     image: str,
     plan_file: Path,
+    dns_file: Path,
     mode: str,
     extra: list[str],
     tty: bool,
     git_identity: dict[str, str],
     pass_env: tuple[str, ...] = (),
+    name: str | None = None,
 ) -> list[str]:
     """The `docker run` arguments, after `docker`. Never --privileged, never
     the Docker socket, never the host network (rule 5)."""
     args = ["run", "--rm", "-i", *(["-t"] if tty else [])]
+    args += ["--init"]  # a tiny init reaps the monitor and other children
+    if name:
+        args += ["--name", name]
     args += ["--cap-drop", "ALL"]
     for cap in CAPS:
         args += ["--cap-add", cap]
@@ -104,6 +117,9 @@ def docker_run_args(
     volume = f"coopedup-{config.agent}-{project_id(project)}"
     args += ["--mount", f"type=volume,source={volume},target=/home/node/.claude"]
     args += ["--mount", _bind(plan_file, PLAN_IN_BOX, readonly=True)]
+    # The box's only DNS server is the monitor; it asks your real servers.
+    args += ["--dns", "127.0.0.1"]
+    args += ["--mount", _bind(dns_file, UPSTREAM_IN_BOX, readonly=True)]
 
     if config.mode == "open":
         args += ["--mount", _bind(project, "/workspace", readonly=False)]
@@ -137,6 +153,8 @@ class Box:
     project: Path
     config: Config
     plan: Plan
+    name: str
+    state: Path
 
 
 def prepare(
@@ -173,8 +191,11 @@ def prepare(
 
     state = state_dir(project)
     state.mkdir(parents=True, exist_ok=True)
+    name = f"coopedup-{project_id(project)}-{secrets.token_hex(3)}"
     plan_file = state / "mounts.tsv"
     plan_file.write_text(plan_tsv(plan), encoding="utf-8")
+    dns_file = state / "upstream-dns.txt"
+    dns_file.write_text("".join(f"{s}\n" for s in host_dns_servers()), encoding="utf-8")
 
     args = docker_run_args(
         project=project,
@@ -182,22 +203,97 @@ def prepare(
         plan=plan,
         image=image,
         plan_file=plan_file,
+        dns_file=dns_file,
         mode=mode,
         extra=extra,
         tty=sys.stdin.isatty() and sys.stdout.isatty(),
         git_identity=git_identity(project),
         pass_env=pass_env,
+        name=name,
     )
-    return Box(docker, args, project, config, plan)
+    return Box(docker, args, project, config, plan, name, state)
 
 
-def run(project: Path, mode: str, extra: list[str]) -> int:
+@dataclass
+class Running:
+    """A started box, the session it records, and the copier of its events."""
+
+    process: subprocess.Popen[Any]
+    session: Path
+    recorder: Recorder
+
+    def finish(self) -> None:
+        self.recorder.join(timeout=3)  # the copy ends by itself when the box stops
+        self.recorder.stop()
+        end_session(self.session)
+
+
+def start(box: Box, mode: str, **popen: Any) -> Running:
+    """Start the box and record its events in a new session (plan 3.5)."""
+    session = new_session(
+        box.state,
+        mode=mode,
+        project_mode=box.config.mode,
+        plan=box.plan,
+        domains=box.config.domains,
+    )
+    process = subprocess.Popen([box.docker, *box.args], **popen)
+    recorder = Recorder(box.docker, box.name, session)
+    recorder.start()
+    return Running(process, session, recorder)
+
+
+def run(project: Path, mode: str, extra: list[str], *, live_page: bool = True) -> int:
     box = prepare(project, mode, extra)
     before = snapshot(box.project)
+    server = None
+    running = start(box, mode)
     try:
-        return subprocess.run([box.docker, *box.args]).returncode
+        if live_page:
+            server = start_live_page(box.project, running.session)
+        return running.process.wait()
     finally:
+        running.finish()
+        if server is not None:
+            server.shutdown()
         sys.stdout.write(report(changes(before, snapshot(box.project))))
+
+
+def start_live_page(project: Path, session: Path) -> Any:
+    """The setup page in live mode, in the background; prints its link."""
+    from coopedup.gui import GuiServer  # the CLI works without the page
+
+    server = GuiServer(project, live=session)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print(f"coopedup: watch the agent live at {server.url}", flush=True)
+    return server
+
+
+def host_dns_servers(
+    files: tuple[Path, ...] = (
+        Path("/etc/resolv.conf"),
+        Path("/run/systemd/resolve/resolv.conf"),
+    ),
+) -> list[str]:
+    """Your computer's DNS servers, chosen the way Docker chooses them for a
+    box: the first file that lists a non-loopback IPv4 server (systemd-resolved
+    puts 127.0.0.53 in the first one and the real servers in the second), else
+    Docker's own fallback."""
+    for path in files:
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        servers = [
+            parts[1]
+            for line in lines
+            if len(parts := line.split()) >= 2 and parts[0] == "nameserver"
+            if re.fullmatch(r"[0-9]+(\.[0-9]+){3}", parts[1])
+            and not parts[1].startswith("127.")
+        ]
+        if servers:
+            return servers
+    return list(DOCKER_FALLBACK_DNS)
 
 
 def git_identity(project: Path) -> dict[str, str]:

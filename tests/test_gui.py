@@ -1,13 +1,17 @@
 import http.client
 import json
+import os
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from coopedup.config import Config, PathRule
 from coopedup.gui import TOKEN_HEADER, GuiServer
+from coopedup.live import end_session, new_session
+from coopedup.patterns import Plan
 from tests.fixtures import make_reference_project
 
 
@@ -16,6 +20,10 @@ class GuiTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
+        # Sessions live in the state folder: keep them in the temp folder too
+        env = mock.patch.dict(os.environ, {"XDG_STATE_HOME": f"{self.tmp.name}/state"})
+        env.start()
+        self.addCleanup(env.stop)
         self.root = make_reference_project(Path(self.tmp.name))
         self.server = GuiServer(self.root)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -136,6 +144,32 @@ class GuiTest(unittest.TestCase):
         self.assertEqual(self.json("POST", "/api/close", {}), {"closed": True})
         self.thread.join(timeout=5)
         self.assertFalse(self.thread.is_alive(), "the server kept running")
+
+    def test_sessions_and_event_stream(self) -> None:
+        plan = Plan((), ())
+        folder = new_session(
+            self.server.state, mode="agent", project_mode="open", plan=plan, domains=()
+        )
+        (folder / "events.jsonl").write_text('{"kind":"dns"}\n{"kind":"file"}\n')
+        end_session(folder)
+        sessions = self.json("GET", "/api/sessions")["sessions"]
+        self.assertEqual([x["id"] for x in sessions], [folder.name])
+        path = f"/api/events?session={folder.name}&token={self.server.token}"
+        status, headers, body = self.request("GET", path, token=None)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "text/event-stream")
+        self.assertEqual(
+            body.decode().split("\n\n")[:3],
+            ['data: {"kind":"dns"}', 'data: {"kind":"file"}', "event: end\ndata: {}"],
+        )
+
+    def test_event_stream_refuses_odd_session_names(self) -> None:
+        for bad in ("../../etc", "20261130-1", ""):
+            path = f"/api/events?session={bad}&token={self.server.token}"
+            with self.subTest(bad):
+                self.assertEqual(self.request("GET", path, token=None)[0], 404)
+        status = self.request("GET", "/api/events?session=20261130-120000", token=None)
+        self.assertEqual(status[0], 403)  # no token
 
     # ---- what the page gets ----
 

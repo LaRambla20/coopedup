@@ -13,6 +13,7 @@ import difflib
 import hmac
 import json
 import os
+import re
 import secrets
 import sys
 import threading
@@ -42,9 +43,12 @@ from coopedup.generator import (
     check_writable,
     project_files,
 )
+from coopedup.live import follow, list_sessions, sessions_dir
 from coopedup.patterns import PROTECTED, PlanError, build_plan, expand, match
+from coopedup.runner import state_dir
 from coopedup.scanner import scan
 
+SESSION_ID = re.compile(r"[0-9]{8}-[0-9]{6}")
 TOKEN_HEADER = "X-Coopedup-Token"  # noqa: S105 (a header name)
 MAX_BODY = 1 << 20
 STATIC = {
@@ -75,11 +79,13 @@ SECURITY_HEADERS = {
 
 
 class GuiServer(ThreadingHTTPServer):
-    def __init__(self, project: Path) -> None:
+    def __init__(self, project: Path, live: Path | None = None) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
         self.project = project.resolve()
         self.token = secrets.token_urlsafe(32)
         self.paths: list[str] = []  # from the last scan, for previews
+        self.live = live  # the session `coopedup run` is recording, if any
+        self.state = state_dir(self.project)
 
     @property
     def port(self) -> int:
@@ -129,6 +135,27 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _stream(self, session_id: str) -> None:
+        """A session's events as Server-Sent Events: all so far, then new ones
+        until the session ends."""
+        folder = sessions_dir(self.server.state) / session_id
+        if not SESSION_ID.fullmatch(session_id) or not folder.is_dir():
+            self._send(HTTPStatus.NOT_FOUND, b"no such session", "text/plain")
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream")
+        for name, value in SECURITY_HEADERS.items():
+            self.send_header(name, value)
+        self.end_headers()
+        try:
+            for line in follow(folder):
+                self.wfile.write(f"data: {line}\n\n".encode())
+                self.wfile.flush()
+            self.wfile.write(b"event: end\ndata: {}\n\n")
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the page was closed
+
     def _json(self, data: object, status: HTTPStatus = HTTPStatus.OK) -> None:
         self._send(status, json.dumps(data).encode(), "application/json")
 
@@ -150,6 +177,14 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/ping":  # the page checks we're still running
             if self._guard(token=True):
                 self._json({"ok": True})
+        elif path == "/api/sessions":
+            if self._guard(token=True):
+                self._json({"sessions": list_sessions(self.server.state)})
+        elif path == "/api/events":  # the token comes in the URL: EventSource
+            if self._guard(token=True):  # can't send headers
+                self._stream(
+                    parse_qs(urlparse(self.path).query).get("session", [""])[0]
+                )
         elif self._guard(token=False):
             self._send(HTTPStatus.NOT_FOUND, b"not found", "text/plain")
 
@@ -219,6 +254,8 @@ def state(server: GuiServer, _body: object = None) -> dict[str, Any]:
         "requiredDomains": list(REQUIRED_DOMAINS[config.agent]),
         "groups": DOMAIN_GROUPS,
         "accessWords": ACCESS_WORDS,
+        "live": server.live.name if server.live else None,
+        "sessions": list_sessions(server.state),
     }
 
 

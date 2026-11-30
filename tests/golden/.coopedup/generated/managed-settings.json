@@ -15,6 +15,44 @@
     ]
   },
   "allowManagedHooksOnly": true,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/coopedup-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/coopedup-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/coopedup-hook",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
   "allowManagedMcpServersOnly": true,
   "allowedMcpServers": [],
   "disableClaudeAiConnectors": true

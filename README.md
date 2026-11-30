@@ -62,7 +62,9 @@ change to every file before anything is written.
   check. Asks before writing its test files, and always removes them.
 - `coopedup gui`: the setup page in your browser. Click files and folders
   to open holes, choose websites and secrets, review the diff, save.
-- Not yet: the live view (Phase 5).
+- Live view: `coopedup run` prints a link to a page that shows what the
+  agent touches as it works, and which websites it looks up; blocked names
+  get a dead-end address. Past sessions can be replayed.
 
 ## Development
 

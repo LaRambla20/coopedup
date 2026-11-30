@@ -1,5 +1,22 @@
 # Changelog
 
+## Phase 5: live view
+
+- `coopedup monitor` (in the box, as root, standard library only): inotify
+  on /workspace grouped per path per second; a DNS forwarder the agent's
+  lookups are sent to, which answers names that aren't allowed with the
+  sinkhole 198.51.100.1 (this also closes DNS tunnelling, and DNS over TCP
+  is blocked for the agent); tool calls reported by managed hooks.
+- Events are written in the box to a root-only folder and copied out by
+  coopedup with `docker exec`, into a session folder with the box's layout;
+  each file event is labelled with what the box gives that path.
+- `coopedup run` prints a live page link (`--no-gui` skips it). The Live
+  screen: flashing tiles, websites looked up (blocked ones offer "Allow next
+  time"), blocked-attempts counter, a timeline with "only things that hit a
+  wall" and per-tile filters, "Open in the box editor", and session replay.
+- The box now starts with `--init`, checks that the agent's DNS goes through
+  the monitor, and prints `live-view: OK`.
+
 ## Phase 4: setup GUI
 
 - `coopedup gui [--no-browser]`: a local page with the box, the project

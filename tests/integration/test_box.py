@@ -7,6 +7,7 @@ Each check prints PASS or FAIL with its name, so a failure says exactly what.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -42,6 +43,8 @@ check example-blocked       sh -c '! curl -s --max-time 5 https://example.com'
 check metadata-blocked      sh -c '! curl -s --max-time 3 http://169.254.169.254/'
 check private-blocked       sh -c '! curl -s --max-time 3 http://192.168.1.1/'
 check outside-dns-blocked   sh -c '! dig +short +time=2 +tries=1 @9.9.9.9 example.com'
+check sinkhole-answer       sh -c '[ "$(dig +short example.com)" = 198.51.100.1 ]'
+check dns-over-tcp-blocked  sh -c '! dig +tcp +short +time=2 +tries=1 example.com'
 check tmp-can-run-scripts   sh -c 'echo "exit 0">/tmp/t; chmod +x /tmp/t; /tmp/t'
 check http-port-80-blocked  sh -c '! curl -s --max-time 5 http://api.anthropic.com/'
 check anthropic-reachable   curl -s --max-time 10 -o /dev/null https://api.anthropic.com
@@ -96,6 +99,7 @@ class BoxTest(unittest.TestCase):
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, 0, output)
         self.assertIn("init-firewall: OK", output)
+        self.assertIn("live-view: OK", output)
         self.assertIn("verify-masks: all masked paths are hidden", output)
         failed = [
             line for line in result.stdout.splitlines() if line.startswith("FAIL")
@@ -139,7 +143,7 @@ check coopedup-read-only   sh -c '! touch .coopedup/x'
 """
         after = "mkdir -p src/lib/.git/hooks\n"  # must be reported on stop
         result = box(root, checks, after)
-        self.assert_checks(result, 16 + 16)
+        self.assert_checks(result, 18 + 16)
         self.assertIn("new: src/lib/.git/hooks", result.stdout)
         self.assertFalse(
             (root / "results/new.csv").exists(), "scratch reached the host"
@@ -163,7 +167,7 @@ check docs-read-only       sh -c '! touch docs/x'
 check new-top-level-file   touch /workspace/new-file
 """
         result = box(root, checks)
-        self.assert_checks(result, 16 + 4)
+        self.assert_checks(result, 18 + 4)
         self.assertFalse((root / "new-file").exists(), "a sealed file reached the host")
 
 
@@ -233,3 +237,70 @@ class VerifyTest(unittest.TestCase):
                 ),
             )
         )
+
+
+@unittest.skipUnless(ENABLED, "needs Docker: run `make test-integration`")
+class LiveTest(unittest.TestCase):
+    """Scripted commands in a box produce the expected observed events."""
+
+    def test_events_are_recorded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_project(
+                Path(tmp),
+                Config(
+                    mode="open",
+                    paths=(
+                        PathRule("trials/*/third_party/msgs", "hidden"),
+                        PathRule("docs", "read-only"),
+                    ),
+                ),
+            )
+            script = r"""
+cat src/main.py >/dev/null
+ls trials/t1/third_party/msgs >/dev/null
+python3 -c "open('docs/guide.md').read()"
+curl -s --max-time 5 https://example.com >/dev/null
+echo "SINKHOLE $(dig +short +time=2 +tries=1 example.com)"
+sleep 3
+"""
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "coopedup",
+                    "exec",
+                    "--project",
+                    str(root),
+                    "--",
+                    "bash",
+                    "-c",
+                    script,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=1800,
+                check=False,
+            )
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 0, output)
+            self.assertIn("live-view: OK", output)
+            self.assertIn("SINKHOLE 198.51.100.1", output)
+
+            from coopedup.runner import state_dir
+
+            sessions = sorted((state_dir(root.resolve()) / "sessions").iterdir())
+            events = [
+                json.loads(line)
+                for line in (sessions[-1] / "events.jsonl").read_text().splitlines()
+            ]
+            files = {(e["op"], e["path"]): e for e in events if e["kind"] == "file"}
+            self.assertIn(("open", "src/main.py"), files, events)
+            self.assertEqual(files[("open", "src/main.py")]["access"], "read-write")
+            hidden = files[("open", "trials/t1/third_party/msgs")]
+            self.assertEqual((hidden["access"], hidden["wall"]), ("hidden", True))
+            self.assertIn(("open", "docs/guide.md"), files)  # a subprocess too
+            dns = [
+                e for e in events if e["kind"] == "dns" and e["name"] == "example.com"
+            ]
+            self.assertTrue(dns and dns[0]["wall"], events)
+            self.assertTrue((sessions[-1] / "meta.json").read_text().count("ended"))

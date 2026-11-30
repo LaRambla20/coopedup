@@ -18,6 +18,30 @@ export HOME=/home/node USER=node
 drop=(setpriv --reuid=1000 --regid=1000 --init-groups --no-new-privs
       --inh-caps=-all --bounding-set=-all --)
 
+# The monitor: file events, DNS forwarder, tool reports (stays root)
+/usr/local/bin/coopedup-monitor &
+for _ in $(seq 50); do
+  [[ -f /run/coopedup/ready ]] && break
+  sleep 0.2
+done
+[[ -f /run/coopedup/ready ]] || { echo "entrypoint: ERROR the monitor did not start" >&2; exit 1; }
+
+# The agent's lookups must go through the monitor: a blocked name gets the
+# sinkhole, an allowed one a real answer
+answer="$("${drop[@]}" dig +short +time=3 +tries=1 example.com 2>&1 || true)"
+if [[ "$answer" != "198.51.100.1" ]]; then
+  echo "entrypoint: ERROR the agent's DNS does not go through the monitor" >&2
+  echo "entrypoint:   the agent's lookup of example.com gave: ${answer:-nothing}" >&2
+  echo "entrypoint:   the box's DNS servers: $(awk '/^nameserver/ {printf "%s ", $2}' /etc/resolv.conf)" >&2
+  echo "entrypoint:   the real DNS servers: $(tr '\n' ' ' < /etc/coopedup/upstream-dns.txt)" >&2
+  exit 1
+fi
+if [[ -z "$("${drop[@]}" dig +short +time=3 +tries=2 api.anthropic.com)" ]]; then
+  echo "entrypoint: ERROR the agent can't resolve api.anthropic.com" >&2
+  exit 1
+fi
+echo "live-view: OK (monitor running, blocked names get the sinkhole)"
+
 mode="${1:-agent}"
 shift || true
 case "$mode" in

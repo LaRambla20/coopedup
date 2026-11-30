@@ -4,8 +4,11 @@
 #
 # Outbound firewall, ported from the reference template. Default: block ALL
 # outbound traffic, then allow only
-#   - loopback (includes Docker's embedded DNS at 127.0.0.11)
-#   - DNS to the resolvers in /etc/resolv.conf (no other DNS server)
+#   - loopback, where the box's only DNS server is: coopedup's monitor
+#     (docker run --dns 127.0.0.1), which answers names that aren't allowed
+#     with the sinkhole 198.51.100.1
+#   - DNS to your real DNS servers (upstream-dns.txt, worked out by coopedup
+#     on your computer), for root only: the monitor and this script
 #   - TCP 443 to the IPs of the domains in allowed-domains.txt
 # Private, local and cloud-metadata addresses are rejected before the
 # allowlist, even if an allowed domain resolves to one. IPv6 is blocked.
@@ -17,6 +20,21 @@ set -euo pipefail
 IFS=$'\n\t'
 
 ALLOWLIST=/usr/local/etc/coopedup/allowed-domains.txt
+UPSTREAM_FILE=/etc/coopedup/upstream-dns.txt
+mapfile -t UPSTREAM < <(grep -E '^[0-9]+(\.[0-9]+){3}$' "$UPSTREAM_FILE" || true)
+if [[ ${#UPSTREAM[@]} -eq 0 ]]; then
+  echo "init-firewall: ERROR no DNS server in $UPSTREAM_FILE" >&2
+  exit 1
+fi
+
+# The box's own DNS (the monitor) isn't running yet: ask the real servers.
+resolve() {
+  local server
+  for server in "${UPSTREAM[@]}"; do
+    dig +short +time=3 +tries=2 "@$server" A "$1" | grep -E '^[0-9]+(\.[0-9]+){3}$' && return 0
+  done
+  return 0
+}
 IPSET_NAME=coopedup-allowed
 PRIVATE_NETS=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16
               100.64.0.0/10 0.0.0.0/8 224.0.0.0/4 240.0.0.0/4)
@@ -40,7 +58,7 @@ while read -r line || [[ -n "$line" ]]; do
   domain="$(echo "$domain" | tr -d '[:space:]')"
   [[ -z "$domain" ]] && continue
 
-  ips="$(dig +short +time=3 +tries=2 A "$domain" | grep -E '^[0-9]+(\.[0-9]+){3}$' || true)"
+  ips="$(resolve "$domain")"
   if [[ -z "$ips" ]]; then
     echo "init-firewall: WARNING could not resolve $domain (skipped)" >&2
     continue
@@ -81,13 +99,12 @@ iptables -A OUTPUT -o lo -j ACCEPT
 iptables -A INPUT  -m state --state ESTABLISHED,RELATED -j ACCEPT
 iptables -A OUTPUT -m state --state ESTABLISHED,RELATED -j ACCEPT
 
-# DNS only to the configured resolvers (not to arbitrary DNS servers)
-while read -r ns; do
-  [[ -z "$ns" ]] && continue
-  [[ "$ns" == *:* ]] && continue       # IPv6 resolver: IPv6 is blocked below
-  iptables -A OUTPUT -d "$ns" -p udp --dport 53 -j ACCEPT
-  iptables -A OUTPUT -d "$ns" -p tcp --dport 53 -j ACCEPT
-done < <(awk '/^nameserver/ {print $2}' /etc/resolv.conf)
+# DNS to the real servers only, and only for root (the monitor, which passes
+# on allowed names). The agent's only DNS server is the monitor on loopback.
+for ns in "${UPSTREAM[@]}"; do
+  iptables -A OUTPUT -d "$ns" -p udp --dport 53 -m owner --uid-owner 0 -j ACCEPT
+  iptables -A OUTPUT -d "$ns" -p tcp --dport 53 -m owner --uid-owner 0 -j ACCEPT
+done
 
 # No private, local or cloud-metadata addresses, before the allowlist
 for net in "${PRIVATE_NETS[@]}"; do
@@ -110,8 +127,16 @@ if command -v ip6tables >/dev/null 2>&1 && ip6tables -L >/dev/null 2>&1; then
   ip6tables -P FORWARD DROP
 fi
 
-# 5. Self-test. Each check that should fail must fail.
-if curl -sS --max-time 5 -o /dev/null https://example.com 2>/dev/null; then
+# 5. Self-test. Each check that should fail must fail. Names are looked up
+# on the real servers and passed to curl, since the monitor isn't running.
+example_ip="$(resolve example.com | head -n 1)"
+api_ip="$(resolve api.anthropic.com | head -n 1)"
+if [[ -z "$example_ip" || -z "$api_ip" ]]; then
+  echo "init-firewall: ERROR the DNS servers in $UPSTREAM_FILE don't answer" >&2
+  exit 1
+fi
+if curl -sS --max-time 5 -o /dev/null --resolve "example.com:443:$example_ip" \
+     https://example.com 2>/dev/null; then
   echo "init-firewall: ERROR example.com is reachable; firewall is NOT working" >&2
   exit 1
 fi
@@ -122,7 +147,7 @@ fi
 # An outside DNS server must not answer: use one that isn't our resolver
 outside_dns=""
 for candidate in 9.9.9.9 1.1.1.1 8.8.8.8; do
-  if ! grep -Eq "^nameserver[[:space:]]+${candidate//./\\.}[[:space:]]*$" /etc/resolv.conf; then
+  if ! grep -qx "$candidate" "$UPSTREAM_FILE"; then
     outside_dns="$candidate"
     break
   fi
@@ -131,7 +156,8 @@ if [[ -n "$outside_dns" ]] && dig +short +time=2 +tries=1 "@$outside_dns" exampl
   echo "init-firewall: ERROR the outside DNS server $outside_dns answers; DNS is not restricted" >&2
   exit 1
 fi
-if ! curl -sS --max-time 10 -o /dev/null https://api.anthropic.com 2>/dev/null; then
+if ! curl -sS --max-time 10 -o /dev/null --resolve "api.anthropic.com:443:$api_ip" \
+     https://api.anthropic.com 2>/dev/null; then
   echo "init-firewall: ERROR api.anthropic.com is not reachable; the agent won't work" >&2
   exit 1
 fi

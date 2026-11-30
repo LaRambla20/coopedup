@@ -256,7 +256,10 @@ Changes from the first draft, approved by the user on 2026-11-25:
     `verify`.
 - Never mount the Docker socket. Never use `--privileged`.
 - The event log folder (see 3.5) is mounted from the host, **writable only by
-  root inside the container**.
+  root inside the container**. (Built in Phase 5 differently: the host user
+  and the agent share uid 1000, so a host folder can't be root-only in the
+  box. The monitor writes to /run/coopedup, mode 0700, inside the box, and
+  coopedup copies new lines out with `docker exec` as root.)
 - **Host-pivot paths** (rule 12) are mounted read-only, or hidden, on top of
   any writable mount, in both sealed and open mode. `verify-masks.sh` checks
   them at every start, the same way as hidden paths.

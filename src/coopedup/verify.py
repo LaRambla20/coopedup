@@ -80,6 +80,11 @@ ESCAPE_CHECKS = (
         "! dig +short +time=2 +tries=1 @9.9.9.9 example.com",
     ),
     (
+        "a blocked name gets the sinkhole address",
+        '[ "$(dig +short +time=2 +tries=1 example.com)" = "198.51.100.1" ]',
+    ),
+    ("DNS over TCP is blocked", "! dig +tcp +short +time=2 +tries=1 example.com"),
+    (
         "the agent's API is reachable",
         "curl -s --max-time 10 -o /dev/null https://api.anthropic.com",
     ),

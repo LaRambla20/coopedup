@@ -16,7 +16,7 @@ build-backend = "uv_build"
 [tool.ruff]
 line-length = 88
 target-version = "py312"
-extend-exclude = ["reference"]
+extend-exclude = ["reference", "tests/golden"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]

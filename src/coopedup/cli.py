@@ -50,6 +50,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     rn.add_argument(
         "--shell", action="store_true", help="a plain shell in the box, no agent"
     )
+    rn.add_argument("--no-gui", action="store_true", help="don't start the live page")
     rn.add_argument("agent_args", nargs="*", help=argparse.SUPPRESS)
 
     ex = commands.add_parser(
@@ -85,9 +86,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.shell and args.agent_args:
                 parser.error("--shell takes no agent arguments")
             mode = "shell" if args.shell else "agent"
-            return run(args.project, mode, list(args.agent_args))
+            return run(
+                args.project, mode, list(args.agent_args), live_page=not args.no_gui
+            )
         if args.command == "exec":
-            return run(args.project, "exec", list(args.cmd))
+            return run(args.project, "exec", list(args.cmd), live_page=False)
         if args.command == "doctor":
             return doctor()
         if args.command == "gui":
