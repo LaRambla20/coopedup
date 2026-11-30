@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1410 1412" width="1410" height="1412">
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#1e1e1e" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1410" height="1412" fill="#ffffff" />
+  <rect x="287.5" y="40" width="160" height="84" rx="8" ry="8" fill="#a5d8ff" stroke="#1971c2" stroke-width="2" opacity="1" />
+  <rect x="207.5" y="204" width="320" height="132" rx="8" ry="8" fill="#a5d8ff" stroke="#1971c2" stroke-width="2" opacity="1" />
+  <rect x="542.5" y="440" width="220" height="84" rx="8" ry="8" fill="#ffd8a8" stroke="#e8590c" stroke-width="2" opacity="1" />
+  <rect x="252.5" y="416" width="230" height="132" rx="8" ry="8" fill="#ffd8a8" stroke="#e8590c" stroke-width="2" opacity="1" />
+  <rect x="510" y="628" width="320" height="132" rx="8" ry="8" fill="#b2f2bb" stroke="#2f9e44" stroke-width="2" opacity="1" />
+  <rect x="822.5" y="416" width="300" height="132" rx="8" ry="8" fill="#b2f2bb" stroke="#2f9e44" stroke-width="2" opacity="1" />
+  <rect x="515" y="840" width="310" height="132" rx="8" ry="8" fill="#d0bfff" stroke="#7048e8" stroke-width="2" opacity="1" />
+  <rect x="510" y="1052" width="320" height="108" rx="8" ry="8" fill="#d0bfff" stroke="#7048e8" stroke-width="2" opacity="1" />
+  <rect x="40" y="1252" width="280" height="108" rx="8" ry="8" fill="#d0bfff" stroke="#7048e8" stroke-width="2" opacity="1" />
+  <rect x="380" y="1264" width="240" height="84" rx="8" ry="8" fill="#dee2e6" stroke="#495057" stroke-width="2" opacity="1" />
+  <rect x="680" y="1240" width="320" height="132" rx="8" ry="8" fill="#ffc9c9" stroke="#e03131" stroke-width="2" opacity="1" />
+  <rect x="1060" y="1240" width="310" height="132" rx="8" ry="8" fill="#ffec99" stroke="#f08c00" stroke-width="2" opacity="1" />
+  <polyline points="367.5,124 367.5,204" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <polyline points="367.5,336 367.5,416" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <polyline points="367.5,548 670,628" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <polyline points="652.5,524 670,628" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <polyline points="972.5,548 670,628" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <polyline points="670,760 670,840" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <polyline points="670,972 670,1052" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <polyline points="670,1160 180,1252" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <polyline points="670,1160 500,1264" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <polyline points="670,1160 840,1240" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <polyline points="670,1160 1215,1240" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
+  <text x="367.5" y="88" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#1971c2" text-anchor="middle">
+    <tspan x="367.5" dy="0">You</tspan>
+  </text>
+  <text x="367.5" y="256" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#1971c2" text-anchor="middle">
+    <tspan x="367.5" dy="0">CHOOSE what the agent may use</tspan>
+    <tspan x="367.5" dy="20">(click in the setup page,</tspan>
+    <tspan x="367.5" dy="20">or type commands)</tspan>
+  </text>
+  <text x="652.5" y="488" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#e8590c" text-anchor="middle">
+    <tspan x="652.5" dy="0">Your project files</tspan>
+  </text>
+  <text x="367.5" y="468" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#e8590c" text-anchor="middle">
+    <tspan x="367.5" dy="0">SAVED: your choices</tspan>
+    <tspan x="367.5" dy="20">(one settings file</tspan>
+    <tspan x="367.5" dy="20">in your project)</tspan>
+  </text>
+  <text x="670" y="680" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#2f9e44" text-anchor="middle">
+    <tspan x="670" dy="0">BUILD: coopedup makes the box</tspan>
+    <tspan x="670" dy="20">(and refuses to start</tspan>
+    <tspan x="670" dy="20">if anything looks wrong)</tspan>
+  </text>
+  <text x="972.5" y="468" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#2f9e44" text-anchor="middle">
+    <tspan x="972.5" dy="0">PROVE IT: coopedup verify</tspan>
+    <tspan x="972.5" dy="20">(hides fake secrets, then</tspan>
+    <tspan x="972.5" dy="20">searches the box for them)</tspan>
+  </text>
+  <text x="670" y="892" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#7048e8" text-anchor="middle">
+    <tspan x="670" dy="0">LOCK: the box locks itself</tspan>
+    <tspan x="670" dy="20">(turns on the website list,</tspan>
+    <tspan x="670" dy="20">checks hidden folders)</tspan>
+  </text>
+  <text x="670" y="1102" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#7048e8" text-anchor="middle">
+    <tspan x="670" dy="0">WORK: the agent works inside</tspan>
+    <tspan x="670" dy="20">(no admin rights)</tspan>
+  </text>
+  <text x="180" y="1302" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#7048e8" text-anchor="middle">
+    <tspan x="180" dy="0">Folders you allowed</tspan>
+    <tspan x="180" dy="20">(hidden ones look empty)</tspan>
+  </text>
+  <text x="500" y="1312" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#495057" text-anchor="middle">
+    <tspan x="500" dy="0">Websites you allowed</tspan>
+  </text>
+  <text x="840" y="1292" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#e03131" text-anchor="middle">
+    <tspan x="840" dy="0">Blocked: everything else</tspan>
+    <tspan x="840" dy="20">(other websites, hidden files,</tspan>
+    <tspan x="840" dy="20">the rest of your computer)</tspan>
+  </text>
+  <text x="1215" y="1292" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#f08c00" text-anchor="middle">
+    <tspan x="1215" dy="0">AFTERWARDS: warnings about</tspan>
+    <tspan x="1215" dy="20">anything it left that could</tspan>
+    <tspan x="1215" dy="20">run on your computer later</tspan>
+  </text>
+  <text x="367.5" y="381.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
+    <tspan x="367.5" dy="0">save</tspan>
+  </text>
+  <text x="661.25" y="581.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
+    <tspan x="661.25" dy="0">file names only</tspan>
+  </text>
+  <text x="821.25" y="593.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
+    <tspan x="821.25" dy="0">tests</tspan>
+  </text>
+  <text x="670" y="805.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
+    <tspan x="670" dy="0">start</tspan>
+  </text>
+  <text x="425" y="1211.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
+    <tspan x="425" dy="0">can use</tspan>
+  </text>
+  <text x="585" y="1217.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
+    <tspan x="585" dy="0">can reach</tspan>
+  </text>
+  <text x="755" y="1205.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
+    <tspan x="755" dy="0">can't reach</tspan>
+  </text>
+  <text x="942.5" y="1205.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
+    <tspan x="942.5" dy="0">then</tspan>
+  </text>
+</svg>

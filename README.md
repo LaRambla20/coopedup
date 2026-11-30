@@ -6,6 +6,23 @@ Docker container that can't see anything else.
 
 The full design is in [PLAN-coopedup.md](PLAN-coopedup.md).
 
+## How it works
+
+You **choose** what the agent may use: which folders, which websites, which
+secrets. coopedup **saves** your choices, **builds** a box from them, and
+refuses to start if anything looks wrong. The box **locks** itself before the
+agent starts. Then the agent **works** inside: it sees only the folders you
+allowed (hidden ones look empty), reaches only the websites you allowed, and
+has no admin rights. **Afterwards**, coopedup warns you about anything the
+agent left that could run on your computer later. To check it all for
+yourself, `coopedup verify` hides fake secrets and searches the box for them.
+
+![How coopedup builds and runs the box](docs/images/architecture.png)
+
+<sub>Colours: blue = you, orange = your files, green = coopedup, purple = inside the box, red = blocked, yellow = warnings.</sub>
+
+<sub>Edit the diagram: open [docs/images/architecture.excalidraw](docs/images/architecture.excalidraw) at excalidraw.com.</sub>
+
 ## Screenshots
 
 The setup page (`coopedup gui`), on an example ML project.
