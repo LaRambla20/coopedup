@@ -153,7 +153,11 @@ function render() {
     disabled: !S.data || (i === 3 && !S.saved),
     onclick: () => { S.step = i; render(); },
   }, `${i + 1}. ${name}`)));
-  if (S.data) document.getElementById("project").textContent = S.data.project;
+  if (S.data) { // only the folder name: screenshots shouldn't show your home path
+    const project = document.getElementById("project");
+    project.textContent = `📁 ${baseName(S.data.project)}`;
+    project.title = S.data.project;
+  }
   const banner = document.getElementById("banner");
   const message = S.error || S.notice;
   banner.hidden = !message;

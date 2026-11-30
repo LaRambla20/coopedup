@@ -6,6 +6,29 @@ Docker container that can't see anything else.
 
 The full design is in [PLAN-coopedup.md](PLAN-coopedup.md).
 
+## Screenshots
+
+The setup page (`coopedup gui`), on an example ML project.
+
+**Your box.** Files and folders sit around the box: inside its wall when the
+agent can use them, outside when it can't. Each look means one thing (read
+only, read & write, scratch, hidden, out of the box), and the key below the
+picture explains them. 🔒 marks files that are never writable, so the agent
+can't plant anything that runs on your computer later.
+
+![The box, its files and the websites the agent may reach](docs/images/box-overview.jpg)
+
+**Choose a rule.** Click a folder to decide what the agent can do with it.
+"Same rule for every one like this" turns it into a pattern and shows how
+many folders it matches, so new trials are covered automatically.
+
+![Hiding every trial's third-party messages with one pattern](docs/images/choose-a-rule.jpg)
+
+**Review & save.** A summary in plain words, the known limits, and the exact
+change to every file before anything is written.
+
+![The plain-words summary and the diff before saving](docs/images/review-and-save.jpg)
+
 ## What works now
 
 - `coopedup scan`: lists the project with warnings (likely secrets,
