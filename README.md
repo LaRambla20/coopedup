@@ -23,6 +23,83 @@ yourself, `coopedup verify` hides fake secrets and searches the box for them.
 
 <sub>Edit the diagram: open [docs/images/architecture.excalidraw](docs/images/architecture.excalidraw) at excalidraw.com.</sub>
 
+## Getting started
+
+### What you need
+
+- **Linux** (Ubuntu is tested). Windows and macOS come later.
+- **Docker**, and your user allowed to use it.
+- **git** and **[uv](https://docs.astral.sh/uv/)** (uv also fetches Python
+  3.12+ if you don't have it).
+
+### Install coopedup (once)
+
+```
+git clone git@github.com:LaRambla20/coopedup_python.git ~/coopedup
+uv tool install ~/coopedup
+coopedup doctor
+```
+
+If your terminal says `coopedup: command not found`, run
+`uv tool update-shell` and open a new terminal. `coopedup doctor` checks
+Docker and the rest of your setup, and prints the exact command to fix
+anything missing. To update later: `git -C ~/coopedup
+pull`, then `uv tool install --reinstall ~/coopedup`.
+
+### Set up a box for a project
+
+Run these in your project's folder.
+
+1. **Look at what's there.** Lists your files and flags likely secrets,
+   folders git ignores, very large folders and links that point outside:
+   ```
+   coopedup scan
+   ```
+2. **Choose what the agent may use.** Opens the setup page in your browser:
+   ```
+   coopedup gui
+   ```
+   Pick **sealed** (only what you open is in the box; recommended) or
+   **open** (everything except what you hide). Click files and folders to
+   make them hidden, read only, read & write or scratch, choose extra
+   websites, then **Review & save**. You see every change before it's
+   written. coopedup only writes `.coopedup/`, `.claude/settings.json` and
+   one line in `.gitattributes`.
+
+   Prefer the terminal? `coopedup generate` creates a safe default
+   `.coopedup/config.json` (sealed, nothing open) that you can edit; run
+   `coopedup generate` again after each edit.
+3. **Prove the box holds.** Asks before writing its test files, and always
+   removes them. Every line should be ✅:
+   ```
+   coopedup verify
+   ```
+4. **Start the agent in the box.** The first time takes a few minutes (the
+   box is built) and Claude Code asks you to log in once; the login is kept
+   for this project:
+   ```
+   coopedup run
+   ```
+   It prints a link to the **live view**, where you can watch what the agent
+   touches. When it stops, coopedup lists anything the agent left that could
+   run on your computer later.
+
+You can commit `.coopedup/` so your teammates get the same box.
+
+### Every day
+
+| You want to | Run |
+|---|---|
+| Start the agent | `coopedup run` |
+| Continue the last session | `coopedup run -- -c` |
+| Look around in the box without the agent | `coopedup run --shell` |
+| Run one command in the box | `coopedup exec -- npm test` |
+| Change what the agent can see | `coopedup gui`, then `coopedup verify` |
+| Start without the live view | `coopedup run --no-gui` |
+
+If you change the config by hand, `coopedup run` refuses to start until you
+run `coopedup generate`, so the box always matches what you chose.
+
 ## Screenshots
 
 The setup page (`coopedup gui`), on an example ML project.
