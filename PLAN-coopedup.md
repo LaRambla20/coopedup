@@ -53,6 +53,7 @@ The user experience:
 - Claude Code only.
 - Setup from scratch (no presets yet).
 - Includes `run`, `run --shell`, `exec`, `doctor`, `verify` and the live view.
+  (Done: Phases 0–5, tested in real boxes on the user's machine.)
 - No MCP servers (3.7). Nothing from the host's Claude home is shared
   (3.6). Skills the project needs live in the repo's `.claude/skills/`.
 
@@ -152,6 +153,8 @@ coopedup (one Python package, installed with `uv tool install`; needs Docker)
 │   ├── allowed-domains.txt
 │   ├── masked-paths.txt
 │   ├── verify-masks.sh
+│   ├── monitor.py              (the live-view monitor, runs as root in the box)
+│   ├── coopedup-hook           (reports each tool call to the monitor)
 │   └── managed-settings.json   (Claude Code, root-owned in the container)
 └── README.md              ← plain-language explanation of this sandbox
 .claude/settings.json      ← generated deny rules (merged carefully: see 3.3)
@@ -248,10 +251,12 @@ Changes from the first draft, approved by the user on 2026-11-25:
   - The agent no longer needs `sudo` at all. Remove the `sudo` package from
     the image.
   - `docker run` uses `--cap-drop ALL --cap-add NET_ADMIN --cap-add NET_RAW
-    --cap-add SETUID --cap-add SETGID --cap-add SETPCAP` and
-    `--security-opt no-new-privileges`. (Built in Phase 2: NET_RAW as in the
-    reference firewall; SETPCAP because emptying the bounding set needs it,
-    prctl(2) PR_CAPBSET_DROP. Only root has them, before the drop.) Check that the agent process ends
+    --cap-add NET_BIND_SERVICE --cap-add SETUID --cap-add SETGID --cap-add
+    SETPCAP` and `--security-opt no-new-privileges`. (As built: NET_RAW as in
+    the reference firewall; NET_BIND_SERVICE so the monitor can be the box's
+    DNS server on port 53 (Phase 5); SETPCAP because emptying the bounding
+    set needs it, prctl(2) PR_CAPBSET_DROP. Only root has them, before the
+    drop.) Check that the agent process ends
     up with **zero** capabilities (`grep Cap /proc/<pid>/status`); add this to
     `verify`.
 - Never mount the Docker socket. Never use `--privileged`.
@@ -285,11 +290,17 @@ Changes from the first draft, approved by the user on 2026-11-25:
     those IPs.
   - **DNS only through the box's resolver.** Port 53 to anywhere else is
     dropped, so the agent can't bypass the DNS log with its own resolver.
+    (As built in Phase 5: the box's only DNS server is the monitor,
+    `docker run --dns 127.0.0.1`. coopedup works out the computer's real DNS
+    servers the way Docker does and passes them read-only; only root in the
+    box may reach them. A first design redirected port 53 with an iptables
+    nat rule; it didn't take effect on the user's machine, so it was
+    replaced.)
   - **Blocked names get a sinkhole answer** (`198.51.100.1`, TEST-NET-2)
     instead of a timeout, so the agent fails fast with a clear error and
-    the live view logs a clean "blocked" event. (Moved to Phase 5: it needs
-    the box's own resolver, which Phase 5 adds for DNS logging. Until then
-    blocked connections are rejected at once by the firewall.)
+    the live view logs a clean "blocked" event. (Built in Phase 5 in the
+    monitor. Because only allowed names are passed on, nothing can be
+    smuggled out through lookups of made-up names either.)
   - The self-test at start also checks: a private address is blocked, port
     22 to an allowed IP is blocked, and an outside DNS server
     (`dig @1.1.1.1`) gets no answer.
@@ -320,7 +331,8 @@ There are two event sources, shown with different labels:
   - Respect the `fs.inotify.max_user_watches` limit. If it's too low, warn the
     user and show the exact command to raise it.
 - **Network:** run `dnsmasq` (or a tiny DNS forwarder inside `coopedup
-  monitor`) as the container's resolver, logging every query.
+  monitor`) as the container's resolver, logging every query. (Built as the
+  forwarder inside the monitor, standard library only; see 3.4.)
   - Allowed domain: the cloud line glows green.
   - Not allowed: a red flash on the cloud. The firewall blocks the connection
     anyway.

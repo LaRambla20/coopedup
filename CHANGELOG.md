@@ -3,10 +3,13 @@
 ## Phase 5: live view
 
 - `coopedup monitor` (in the box, as root, standard library only): inotify
-  on /workspace grouped per path per second; a DNS forwarder the agent's
-  lookups are sent to, which answers names that aren't allowed with the
-  sinkhole 198.51.100.1 (this also closes DNS tunnelling, and DNS over TCP
-  is blocked for the agent); tool calls reported by managed hooks.
+  on /workspace grouped per path per second; the box's only DNS server
+  (`docker run --dns 127.0.0.1`), which passes allowed names to the real
+  servers and answers others with the sinkhole 198.51.100.1 (this also
+  closes DNS tunnelling); tool calls reported by managed hooks.
+- coopedup works out the computer's real DNS servers the way Docker does
+  and passes them read-only; only root in the box may use them, so the
+  agent can't reach any other DNS server, over UDP or TCP.
 - Events are written in the box to a root-only folder and copied out by
   coopedup with `docker exec`, into a session folder with the box's layout;
   each file event is labelled with what the box gives that path.

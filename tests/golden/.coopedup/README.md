@@ -23,6 +23,8 @@ When rules overlap: the rule for the deepest path wins; at the same depth, the o
 - pypi.org
 - files.pythonhosted.org
 
+Any other name the agent looks up gets a dead-end address, so nothing can be sent out through name lookups either.
+
 Web search and web fetch: blocked (they run on the provider's servers, out of your firewall's reach).
 
 ## Secrets passed in

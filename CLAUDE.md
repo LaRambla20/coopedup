@@ -9,7 +9,8 @@ later) in a Docker container that can only see the paths and reach the domains
 the user chose. `PLAN-coopedup.md` is the design and the source of truth: read
 it before a phase, and especially **section 4 (safety rules 1–13)**, which the
 code must never break. Work one phase at a time (section 6); `CHANGELOG.md`
-says which phases are done.
+says which phases are done. The MVP (Phases 0–5) is done; next in the plan
+are Phase 6 (Codex) onwards.
 
 `reference/` (gitignored, local only) holds the user's verified
 `claude-devcontainer` template that the box files were ported from.
@@ -24,11 +25,14 @@ make golden                 # rewrite tests/golden/ after an intended generator 
 make test-integration       # starts real Docker boxes; see below
 uv run python -m unittest tests.test_patterns.PlanTest.test_reference_case_in_open_mode   # one test
 uv run coopedup <command> --project <dir>    # try the CLI on a project
+XDG_STATE_HOME=<scratch dir> uv run coopedup gui --project <dir>   # keep test sessions out of ~/.local/state
 ```
 
 **Never use Docker yourself** (no Docker socket for the agent building this).
 Ask the user to run `make test-integration` in their own terminal and paste
-the output. Those tests are skipped unless `COOPEDUP_INTEGRATION=1`.
+the output. Those tests are skipped unless `COOPEDUP_INTEGRATION=1`. The
+output is long; ask for the filtered version:
+`make test-integration 2>&1 | grep -E "ERROR|FAIL|rror:|entrypoint|live-view|^Ran|^OK" | head -40`
 
 `tests/fixtures.py` builds the reference case (a `data` link to outside the
 project, `trials/*/third_party/msgs`, `results/`, `.env`); most tests use it.
@@ -62,17 +66,45 @@ page only carry decisions out or display them.
   the `docker run` arguments. `run()` wraps the run with the tripwire. The
   mount plan reaches the box as a read-only `mounts.tsv`, which
   `verify-masks.sh` checks at every start.
-- In the box, `entrypoint.sh` runs as root (firewall, mask check), then
-  drops to uid 1000 with `setpriv` and no capabilities. No sudo in the image.
+- In the box, `entrypoint.sh` runs as root (firewall, mask check, then the
+  monitor), checks that the agent's DNS goes through the monitor, then drops
+  to uid 1000 with `setpriv` and no capabilities. No sudo in the image.
+- `templates/monitor.py` (stdlib only, root in the box) is the live view's
+  source: inotify on /workspace, the box's only DNS server
+  (`--dns 127.0.0.1`; allowed names go to the real servers that
+  `runner.host_dns_servers()` passes in, others get the sinkhole
+  198.51.100.1), and tool calls from `templates/coopedup-hook` (managed
+  hooks). It writes to /run/coopedup (root-only); `live.Recorder` copies the
+  lines out with `docker exec` into
+  `~/.local/state/coopedup/<project-id>/sessions/<time>/`, labelling each
+  file event with its access. The host user and the agent share uid 1000,
+  so nothing the agent can write is trusted as an observed event.
 - `verify.py`: canaries in hidden/scratch folders (with consent, always
   removed, cleanup record for crashes), a full-box `grep` as uid 1000 in exec
   mode (never through the agent), escape checks, host-side git-history and
   hard-link checks.
 - `gui.py` + `web/`: a stdlib `ThreadingHTTPServer` on 127.0.0.1, random
-  port, token, Host/Origin checks, no CORS, strict CSP (rule 6). Plain
+  port, token, Host/Origin checks, no CORS, strict CSP (rule 6). Live and
+  past sessions stream over Server-Sent Events (`/api/events`; the token is
+  in the URL because EventSource can't send headers). Plain
   HTML/CSS/JS, no build step, no npm. All text from the project goes in
   with `textContent`, never as HTML. No third-party logos (the user removed
   them over IP concerns); the agent is drawn as a generic robot.
+
+## Gotchas
+
+- `src/coopedup/templates/` holds the box's files. `monitor.py` there is
+  linted and type-checked like normal code, and tests import it with
+  `importlib` (`tests/test_live.py`). After any template change run
+  `make golden` (`tests/golden/` is excluded from ruff). Template changes
+  also change the image tag, so the next run rebuilds the image.
+- Stopping a background `coopedup gui`: `pkill -f 'coopedup gui'` matches
+  its own command line and kills the shell running it (exit 144). Run the
+  pkill as its own command, not chained with other work.
+- `web/`: the CSP (`default-src 'self'`) blocks inline scripts and style
+  attributes; set styles from JS (`el.style`). A CSS `fill:` rule beats an
+  SVG element's `fill` attribute, so don't put colours in CSS rules that
+  match SVG text or shapes coloured per element.
 
 ## Rules for changes
 

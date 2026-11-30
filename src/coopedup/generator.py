@@ -220,6 +220,9 @@ def readme(config: Config) -> str:
                 for d in config.domains
             ],
             "",
+            "Any other name the agent looks up gets a dead-end address, so "
+            "nothing can be sent out through name lookups either.",
+            "",
             f"Web search and web fetch: {web}",
             "",
             "## Secrets passed in",
