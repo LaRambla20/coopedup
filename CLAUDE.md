@@ -1,0 +1,92 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+coopedup ("keep your agent in a cage") runs a coding agent (Claude Code; Codex
+later) in a Docker container that can only see the paths and reach the domains
+the user chose. `PLAN-coopedup.md` is the design and the source of truth: read
+it before a phase, and especially **section 4 (safety rules 1–13)**, which the
+code must never break. Work one phase at a time (section 6); `CHANGELOG.md`
+says which phases are done.
+
+`reference/` (gitignored, local only) holds the user's verified
+`claude-devcontainer` template that the box files were ported from.
+
+## Commands
+
+```
+uv sync                     # dev environment (Python 3.12+, uv)
+make test                   # unit tests (stdlib unittest)
+make lint                   # ruff check + ruff format --check + mypy --strict + shellcheck
+make golden                 # rewrite tests/golden/ after an intended generator change; review the diff
+make test-integration       # starts real Docker boxes; see below
+uv run python -m unittest tests.test_patterns.PlanTest.test_reference_case_in_open_mode   # one test
+uv run coopedup <command> --project <dir>    # try the CLI on a project
+```
+
+**Never use Docker yourself** (no Docker socket for the agent building this).
+Ask the user to run `make test-integration` in their own terminal and paste
+the output. Those tests are skipped unless `COOPEDUP_INTEGRATION=1`.
+
+`tests/fixtures.py` builds the reference case (a `data` link to outside the
+project, `trials/*/third_party/msgs`, `results/`, `.env`); most tests use it.
+
+## Architecture
+
+The host-side Python package decides everything; the container and the web
+page only carry decisions out or display them.
+
+- `config.py`: loads `.coopedup/config.json` with a hand-written validator
+  (no jsonschema, by the user's choice). `schema/config.v1.json` is for
+  editors only; `tests/test_config.py` keeps the two in sync. The agent's
+  required domains are added by code, so `network.allow` holds extras only.
+  Secrets are stored by name only.
+- `patterns.py`: the core. `expand()` matches `*`/`**` patterns against the
+  real tree at every run, never following symlinks. `build_plan()` turns
+  config + tree into the mount list (the precedence rules are in its module
+  docstring) and fails closed (`PlanError`). It also holds the `PROTECTED`
+  table (rule 12a: paths that could make something run on the host, always
+  read-only in the box). The same table drives `tripwire.py`. `explain=`
+  lets the GUI show per-path state without re-implementing the logic.
+- `generator.py`: config → `.coopedup/generated/*` (copied from
+  `templates/`: Dockerfile, entrypoint, firewall, mask check), the Claude
+  managed settings, `.coopedup/README.md`, a merge into
+  `.claude/settings.json`, `.gitattributes`. It may write only the paths in
+  `WRITABLE` (rule 8). `project_files()` computes everything in memory, so
+  callers can diff before writing.
+- `runner.py`: `prepare()` runs every fail-closed check (stale generated
+  files, missing secrets, unsafe paths), builds the image (tag = hash of the
+  generated files, build context `.coopedup/generated/` only) and returns
+  the `docker run` arguments. `run()` wraps the run with the tripwire. The
+  mount plan reaches the box as a read-only `mounts.tsv`, which
+  `verify-masks.sh` checks at every start.
+- In the box, `entrypoint.sh` runs as root (firewall, mask check), then
+  drops to uid 1000 with `setpriv` and no capabilities. No sudo in the image.
+- `verify.py`: canaries in hidden/scratch folders (with consent, always
+  removed, cleanup record for crashes), a full-box `grep` as uid 1000 in exec
+  mode (never through the agent), escape checks, host-side git-history and
+  hard-link checks.
+- `gui.py` + `web/`: a stdlib `ThreadingHTTPServer` on 127.0.0.1, random
+  port, token, Host/Origin checks, no CORS, strict CSP (rule 6). Plain
+  HTML/CSS/JS, no build step, no npm. All text from the project goes in
+  with `textContent`, never as HTML. No third-party logos (the user removed
+  them over IP concerns); the agent is drawn as a generic robot.
+
+## Rules for changes
+
+- Before using any Claude Code or Codex setting name, hook format or path,
+  check the current official docs and cite the page in a code comment.
+- Ask the user before adding a dependency, changing the config format, or
+  weakening any rule in PLAN section 4.
+- After each phase: update `CHANGELOG.md` and the README's "What works now",
+  show the user the result, and wait for their OK before committing or
+  starting the next phase.
+- Mark deliberate shortcuts with a `ponytail:` comment naming the limit.
+
+## Working with the user
+
+- They prefer simple, step-by-step explanations (as to a student).
+- Their keyboard swaps Y and Z: give commands to copy-paste, and don't make
+  them type y/n (the CLI asks them to type `write` instead).
