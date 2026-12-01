@@ -57,6 +57,21 @@ def image_tag(project: Path, files: dict[str, str]) -> str:
     return f"coopedup-{project_id(project)}:{digest.hexdigest()[:12]}"
 
 
+def remove_old_images(docker: str, image: str) -> None:
+    """Remove this project's images from earlier builds, so they don't pile up.
+    Docker refuses to remove one a container still uses; that one stays."""
+    repo = image.split(":")[0]
+    listed = subprocess.run(
+        [docker, "image", "ls", repo, "--format", "{{.Repository}}:{{.Tag}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    old = [tag for tag in listed.stdout.split() if tag != image]
+    if old:
+        subprocess.run([docker, "image", "rm", *old], capture_output=True, check=False)
+
+
 def check_up_to_date(project: Path) -> dict[str, str]:
     """Refuse to start when the files on disk don't match the config."""
     if not (project / CONFIG_PATH).exists():
@@ -188,6 +203,7 @@ def prepare(
         context = project / GENERATED  # rule 4: never the project root
         if subprocess.run([docker, "build", "-t", image, str(context)]).returncode:
             raise PlanError("the image build failed (see above); the box did not start")
+        remove_old_images(docker, image)
 
     state = state_dir(project)
     state.mkdir(parents=True, exist_ok=True)

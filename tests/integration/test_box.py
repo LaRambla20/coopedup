@@ -17,6 +17,7 @@ from pathlib import Path
 
 from coopedup.config import Config, PathRule
 from coopedup.generator import project_files
+from coopedup.runner import project_id
 from tests.fixtures import make_reference_project
 
 ENABLED = os.environ.get("COOPEDUP_INTEGRATION") == "1"
@@ -51,8 +52,36 @@ check anthropic-reachable   curl -s --max-time 10 -o /dev/null https://api.anthr
 """
 
 
+CREATED: list[Path] = []
+
+
+def tearDownModule() -> None:
+    """Remove the images and login volumes of the test projects: each test
+    project gets a new id, so they would pile up in Docker otherwise."""
+    for root in CREATED:
+        pid = project_id(root)
+        listed = subprocess.run(
+            ["docker", "image", "ls", f"coopedup-{pid}", "--format", "{{.ID}}"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if listed.stdout.split():
+            subprocess.run(
+                ["docker", "image", "rm", "-f", *listed.stdout.split()],
+                capture_output=True,
+                check=False,
+            )
+        subprocess.run(
+            ["docker", "volume", "rm", f"coopedup-claude-{pid}"],
+            capture_output=True,
+            check=False,
+        )
+
+
 def make_project(base: Path, config: Config) -> Path:
     root = make_reference_project(base)
+    CREATED.append(root)  # same path the CLI gets, so the same project id
     subprocess.run(["git", "init", "-q", str(root)], check=True)  # makes .git/hooks
     (root / ".vscode").mkdir()
     (root / ".vscode/tasks.json").write_text("{}\n")

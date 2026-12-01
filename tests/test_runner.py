@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from coopedup.config import Config, PathRule
 from coopedup.doctor import Facts, evaluate
@@ -13,6 +14,7 @@ from coopedup.runner import (
     image_tag,
     plan_tsv,
     project_id,
+    remove_old_images,
 )
 
 PROJECT = Path("/home/u/proj")
@@ -130,6 +132,15 @@ class ProjectTest(unittest.TestCase):
         other = dict(files, **{".coopedup/generated/Dockerfile": "B"})
         self.assertEqual(image_tag(PROJECT, files), image_tag(PROJECT, same))
         self.assertNotEqual(image_tag(PROJECT, files), image_tag(PROJECT, other))
+
+    def test_old_images_are_removed_but_not_the_new_one(self) -> None:
+        listed = mock.Mock(stdout="coopedup-p:new\ncoopedup-p:old1\ncoopedup-p:old2\n")
+        with mock.patch("subprocess.run", return_value=listed) as run:
+            remove_old_images("docker", "coopedup-p:new")
+        self.assertEqual(
+            run.call_args_list[-1].args[0],
+            ["docker", "image", "rm", "coopedup-p:old1", "coopedup-p:old2"],
+        )
 
     def test_refuses_to_start_with_stale_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
