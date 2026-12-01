@@ -33,13 +33,17 @@ def collect() -> Facts:
     docker = shutil.which("docker")
     error: str | None = "not installed"
     if docker:
-        result = subprocess.run(
-            [docker, "info", "--format", "{{.ServerVersion}}"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        error = None if result.returncode == 0 else (result.stderr or result.stdout)
+        try:  # a stuck Docker must not hang `doctor` or the setup page's load
+            result = subprocess.run(
+                [docker, "info", "--format", "{{.ServerVersion}}"],
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=15,
+            )
+            error = None if result.returncode == 0 else (result.stderr or result.stdout)
+        except subprocess.TimeoutExpired:
+            error = "Docker did not answer within 15 seconds"
     try:
         watches: int | None = int(INOTIFY.read_text())
     except (OSError, ValueError):
