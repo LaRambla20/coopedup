@@ -787,6 +787,106 @@ dependency**: several of these need TLS or proxy code.
 - Live view: MCP tool calls as reported events, and their traffic as DNS
   events on the server's line.
 
+### Possible improvements (no phase yet)
+Collected on 2026-12-01: from using and auditing the setup page, and from
+the READMEs of `fletchgqc/agentbox` and `agentcage/agentcage`
+(`reference/README_agentbox.md`, `reference/README_agentcage.md`). None is
+needed now; pick one up when it starts to hurt. Each keeps the rules in
+section 4.
+
+**Speed on big projects.** Measured on a test project with 100,000 files,
+where a click now takes about 1.2 s and opening the page 1.4 s.
+- **Work out only the folders that are open.** Each click, the server works
+  out the state of every path and sends it all to the page (4.7 MB for
+  100,000 files), although the page shows only the opened folders. Send
+  those, plus a short list for the ◆ badges, so clicks stay fast however
+  big the project gets. The page loads its list the same way: one folder
+  at a time, when opened (see the `ponytail:` note in `scanner.py`).
+- **`**` patterns walk every folder.** `expand()` costs about 0.85 s per
+  30,000 folders, on every click for each `**` rule, and once per folder
+  click for the `**/name` suggestion's count. `expand()` decides the mounts
+  too, so change it only with tests that show the same results.
+- **The tripwire walks the whole project twice per run** (`tripwire.py`).
+  Limit it to the writable mounts.
+
+**Setup page.** Found in a design audit; the six worst problems are fixed.
+- "Your box": the key is open and long, so Websites, Secrets and "Review &
+  save" sit below the screen while the right column is mostly empty. Close
+  the key after the first save, or show Websites and Secrets in the right
+  column while nothing is selected.
+- Review: "Known limits" is in smaller text than the rest. Rule 11 asks for
+  plain sight: same size, maybe a warning colour.
+- Review: colour the diff (green added, red removed lines).
+- Picture: tile names are cut at 10 characters, and tiles alternate left
+  and right, so the alphabetical order zigzags. Fill the left column first,
+  and widen the tiles.
+- Colour meanings: the accent blue is almost the read-only blue, so a
+  selected row looks read-only. Keep state colours for states only. Green
+  means read & write (the riskiest state), allowed websites and "used" in
+  the live view: decide whether read & write should look less like "safe".
+- Live view: flashes differ only by red and green; add a second signal for
+  walls (a thicker or dashed stroke) for colour-blind users.
+- White text on the "Hidden" tile is about 3.7:1, below WCAG AA (4.5:1).
+  Darken the grey to about `#5f6775`.
+- Emoji icons (🔒 ⚠ 🔑 ☁ 🔌 📁) look different on every system and clash with
+  the drawn icons; draw them in the picture's style.
+- Phone width: the picture's text shrinks to about 7 px. Stack the picture
+  under about 600 px.
+- Words: "use" → "Use this rule"; "10 website(s)" → a real plural; "5. Live"
+  is not a step in the sequence, so show it as a separate tab.
+
+**From the reference projects.** Ideas in the two READMEs that no phase
+above covers yet, most relevant first. (Podman, caches, age-based rebuild,
+decoys, domain requests, grants, HAR, `ssh-init`, macOS and MCP are already
+Phases 10–17.)
+- **Allowed websites share IP addresses** (agentcage checks that the TLS
+  name matches the `Host` header). The firewall allows the *IP addresses*
+  of allowed names. Big sites sit behind CDNs that host many other sites
+  on the same addresses, so allowing one can open others. Now: say so in
+  plain words near the website list and in the README (rule 11). Later:
+  the proxy from Phase 14 can check the name of every connection.
+- **Addresses are looked up once, at start** (agentcage's DNS filter
+  follows every answer). CDN addresses change during a session, and a new
+  one is then blocked although its name is allowed. The monitor already
+  answers every lookup: let it add the addresses it returns for allowed
+  names to the firewall's ipset, the way dnsmasq's `--ipset` does. Check
+  first that the monitor still has `NET_ADMIN` at that point.
+- **Size limits** (agentcage's `size=512m` on `/tmp`). No tmpfs has a size,
+  and the box has no `--memory` or `--pids-limit`, so a runaway process or
+  a fork bomb can use up the computer's memory. Add sensible defaults;
+  scratch folders hold real outputs, so a setting for their size changes
+  the config format (ask first).
+- **Tell the agent what it can reach** (agentcage's read-only
+  `GET /v1/allowlist`). The agent guesses, hits walls and retries. A
+  read-only list of allowed websites and open folders, pointed to from the
+  managed settings, saves those attempts. Check the Claude Code docs for
+  the right place first.
+- **Folders outside the project** (agentbox's `--add-dir`). Rule 3 already
+  allows it after a warning that shows the real path; the page still says
+  "isn't supported yet". Build it there, never as a quiet command-line flag.
+- **Secret values from the system keyring** (agentcage keeps them
+  encrypted with `systemd-creds` or the macOS Keychain). Today values come
+  from the environment of the terminal that runs `coopedup run`. Reading
+  them from the keyring (`secret-tool` on Linux, Keychain on macOS) keeps
+  them out of shell files. Rule 13 holds; ask before adding a dependency.
+- **Blocked attempts in the terminal** (agentcage's `cage audit --summary`
+  and `--decision blocked`). `coopedup session list` and
+  `coopedup session show <id> --blocked` for people who don't open the page.
+- **Preview a dev server** (agentcage publishes ports). A web project's
+  agent starts a server you want to open in your browser. Publish a port
+  chosen in the page, bound to `127.0.0.1` only, never `0.0.0.0`. Inbound
+  only: it opens nothing to the internet.
+- **Shell history per project for `run --shell`** (agentbox keeps it).
+  Like the caches in Phase 10, it lasts from one session to the next: off
+  by default, labelled that way.
+
+Deliberately not taken from them, because each breaks a rule in section
+4: mounting the Docker socket (agentbox's `--dangerously-mount-docker`), a
+sudo shell (`shell --admin`), mounting `~/.claude` or copying
+`~/.gitconfig`, loading `.env` files into the box automatically, reaching
+the host through `host-gateway`, and an LLM that grants or revokes access
+(Phase 12: a person decides).
+
 ---
 
 ## 7. Working notes for the Claude Code instance
