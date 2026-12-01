@@ -151,3 +151,17 @@ make test
 make lint
 make test-integration   # needs Docker
 ```
+
+Run coopedup from this checkout without installing it. `--project` points
+it at any project folder, so you don't need to be in that folder:
+
+```
+uv run coopedup gui --project /path/to/your/project
+```
+
+Or install it so the `coopedup` command always runs the code in this
+folder, with no reinstall after changes:
+
+```
+uv tool install --editable ~/coopedup
+```
