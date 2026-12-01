@@ -18,7 +18,7 @@ const LOOK = {
 };
 const S = {
   step: 0, data: null, config: null, preview: null, error: null,
-  selected: null, open: new Set(), counts: {}, saved: null, notice: null,
+  selected: null, open: new Set(), counts: {}, saved: null, savedConfig: null, notice: null,
   live: { id: null, events: [], ended: false, source: null, flash: {}, onlyWalls: false, tile: null },
 };
 
@@ -159,13 +159,65 @@ function render() {
     project.textContent = `📁 ${baseName(S.data.project)}`;
     project.title = S.data.project;
   }
+  const close = document.getElementById("close");
+  const armed = closeArmed(); // before the banner: it may clear its notice
+  close.textContent = armed ? "Close without saving" : "Close";
+  close.classList.toggle("armed", armed);
   const banner = document.getElementById("banner");
-  const message = S.error || S.notice;
-  banner.hidden = !message;
-  banner.textContent = message ? `Problem: ${message}` : "";
+  banner.hidden = !(S.error || S.notice);
+  banner.className = S.error ? "" : "notice"; // a notice is news, not a problem
+  banner.setAttribute("role", S.error ? "alert" : "status");
+  banner.textContent = S.error ? `Problem: ${S.error}` : S.notice || "";
   const app = document.getElementById("app");
   if (!S.data) return;
-  app.replaceChildren([welcome, mainScreen, review, nextSteps, liveScreen][S.step]());
+  // Every redraw builds the screen anew, so keep what the person was doing:
+  // where the project list was scrolled, what had focus, what they typed.
+  const keep = remember(app);
+  const screen = app.firstElementChild;
+  if (S.step === 4 && screen && screen.dataset.head === liveHead()) {
+    // Live updates redraw only the body, so the session menu stays open.
+    screen.lastElementChild.replaceWith(liveBody());
+  } else {
+    app.replaceChildren([welcome, mainScreen, review, nextSteps, liveScreen][S.step]());
+  }
+  restore(app, keep);
+}
+
+const keyOf = (el) => el.dataset.key || `${el.tagName}|${el.getAttribute("aria-label") || ""}|${el.textContent.trim()}`;
+
+function remember(app) {
+  const active = document.activeElement;
+  const inApp = active && app.contains(active);
+  return {
+    tree: app.querySelector(".tree")?.scrollTop ?? 0,
+    focus: inApp ? keyOf(active) : null,
+    caret: inApp && typeof active.selectionStart === "number" ? active.selectionStart : null,
+    typed: new Map([...app.querySelectorAll("input[type=text]")].map((el) => [el.getAttribute("aria-label"), el.value])),
+  };
+}
+
+function restore(app, keep) {
+  for (const el of app.querySelectorAll("input[type=text]")) el.value = keep.typed.get(el.getAttribute("aria-label")) || "";
+  const tree = app.querySelector(".tree");
+  if (tree) tree.scrollTop = keep.tree;
+  if (!keep.focus || app.contains(document.activeElement)) return; // focus survived
+  const el = [...app.querySelectorAll("button, input, select, [tabindex]")].find((x) => keyOf(x) === keep.focus);
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  if (keep.caret !== null) el.setSelectionRange(keep.caret, keep.caret);
+}
+
+// Activate with Enter or Space, like a button
+const onEnter = (fn) => (ev) => {
+  if (ev.key !== "Enter" && ev.key !== " ") return;
+  ev.preventDefault();
+  fn();
+};
+
+function choose(path) {
+  S.selected = path;
+  loadCounts(path);
+  render();
 }
 
 // ---------- 1. welcome ----------
@@ -202,9 +254,11 @@ function modeCard(mode, title, words) {
         fill: inBox ? "#d4f0df" : "#4a5260", stroke: inBox ? "#2e9a5b" : "#4a5260",
       });
     }));
+  const pick = () => { S.config.mode = mode; changed(); };
   return h("div", {
     class: `card mode ${S.config.mode === mode ? "chosen" : ""}`,
-    onclick: () => { S.config.mode = mode; changed(); },
+    role: "button", tabindex: 0, "aria-pressed": String(S.config.mode === mode), "data-key": `mode:${mode}`,
+    onclick: pick, onkeydown: onEnter(pick),
   }, h("h2", {}, title), drawing, h("p", { class: "small" }, words));
 }
 
@@ -218,7 +272,7 @@ function mainScreen() {
       h("button", { onclick: () => { S.config.mode = S.config.mode === "sealed" ? "open" : "sealed"; changed(); } },
         `Switch to ${S.config.mode === "sealed" ? "open" : "sealed"}`)),
     h("div", { class: "layout" },
-      h("div", { class: "card tree" }, h("h2", {}, "Project"), tree()),
+      h("div", { class: "card tree" }, h("h2", {}, "Project"), h("div", { role: "tree", "aria-label": "Project" }, tree())),
       h("div", {},
         h("div", { class: "card picture" }, picture(), legend()),
         h("div", { class: "panels" }, cloudPanel(), keysPanel())),
@@ -253,18 +307,31 @@ function tree() {
 function treeRow(entry, depth, hasKids) {
   const { look } = stateOf(entry.path);
   const protectedWhy = S.preview && S.preview.protected[entry.path];
+  const open = S.open.has(entry.path);
+  const toggle = () => { open ? S.open.delete(entry.path) : S.open.add(entry.path); render(); };
   return h("div", {
     class: `node ${S.selected === entry.path ? "selected" : ""}`,
-    style: null,
-    onclick: () => { S.selected = entry.path; loadCounts(entry.path); render(); },
+    role: "treeitem", tabindex: 0, "data-key": `node:${entry.path}`,
+    "aria-level": depth + 1, "aria-selected": String(S.selected === entry.path),
+    "aria-expanded": hasKids ? String(open) : null,
+    onclick: () => choose(entry.path),
+    onkeydown: (ev) => { // Enter/Space choose, ←/→ close/open, ↑/↓ move
+      if (ev.key === "Enter" || ev.key === " ") choose(entry.path);
+      else if (ev.key === "ArrowRight" && hasKids && !open) toggle();
+      else if (ev.key === "ArrowLeft" && open) toggle();
+      else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        const rows = [...document.querySelectorAll(".node")];
+        rows[rows.indexOf(ev.currentTarget) + (ev.key === "ArrowDown" ? 1 : -1)]?.focus();
+      } else return;
+      ev.preventDefault();
+    },
   },
     indent(depth),
     h("span", { class: "twist", onclick: (ev) => {
       if (!hasKids) return;
       ev.stopPropagation();
-      S.open.has(entry.path) ? S.open.delete(entry.path) : S.open.add(entry.path);
-      render();
-    } }, hasKids ? (S.open.has(entry.path) ? "▾" : "▸") : ""),
+      toggle();
+    } }, hasKids ? (open ? "▾" : "▸") : ""),
     h("span", { class: `chip st-${look}`, title: LOOK[look].name }),
     h("span", { class: "name" }, baseName(entry.path) + (entry.kind === "dir" ? "/" : "")),
     entry.kind === "symlink" ? h("span", { class: "badge link", title: `points to ${entry.link_target}` }, "↗ link") : null,
@@ -334,12 +401,14 @@ function picture() {
       "scratch": ["#ffffff", "#d2861e", "#1d2430"],
     }[look];
     const name = baseName(entry.path);
+    const pick = () => {
+      if (S.step === 4) { S.live.tile = S.live.tile === entry.path ? null : entry.path; render(); return; }
+      choose(entry.path);
+    };
     items.push(s("g", {
-      class: `tile ${flashClass(entry.path)}`, tabindex: 0,
-      onclick: () => {
-        if (S.step === 4) { S.live.tile = S.live.tile === entry.path ? null : entry.path; render(); return; }
-        S.selected = entry.path; loadCounts(entry.path); render();
-      },
+      class: `tile ${flashClass(entry.path)}`, tabindex: 0, role: "button",
+      "aria-label": `${entry.path}: ${LOOK[look].name}`, "data-key": `tile:${entry.path}`,
+      onclick: pick, onkeydown: onEnter(pick),
     },
       s("title", {}, `${entry.path}: ${LOOK[look].name}`),
       s("rect", {
@@ -435,7 +504,9 @@ function cloudPanel() {
   const input = h("input", { type: "text", placeholder: "example.org", "aria-label": "Add a website" });
   const add = () => {
     const domain = input.value.trim().toLowerCase();
-    if (domain && !net.allow.includes(domain)) { net.allow.push(domain); changed(); }
+    input.value = "";
+    if (domain && !net.allow.includes(domain)) net.allow.push(domain);
+    changed();
   };
   input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") add(); });
   return h("div", { class: "card" },
@@ -466,7 +537,9 @@ function keysPanel() {
   const input = h("input", { type: "text", placeholder: "GH_TOKEN", "aria-label": "Add a secret variable name" });
   const add = () => {
     const name = input.value.trim();
-    if (name && !env.includes(name)) { env.push(name); changed(); }
+    input.value = "";
+    if (name && !env.includes(name)) env.push(name);
+    changed();
   };
   input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") add(); });
   return h("div", { class: "card" },
@@ -503,12 +576,17 @@ function details() {
       h("b", {}, `In the box: ${LOOK[look].name}. `), LOOK[look].words, " ",
       h("span", { class: "muted small" }, rule ? `Decided by the rule “${rule}”.` : `Decided by the ${S.config.mode} mode.`)),
     protectedWhy ? h("p", {}, `🔒 Protected: ${protectedWhy}. It is never writable in the box.`) : null,
+    // Solid outline: this path's own rule. Dashed: what it gets now from a
+    // wider rule, the mode or a protection.
     h("div", { class: "state-buttons" }, choices.map((access) => h("button", {
-      class: own && own.access === access ? "chosen" : null,
+      class: own && own.access === access ? "chosen" : look === access ? "inherited" : null,
+      "aria-pressed": String(look === access),
       disabled: (outsideLink && access !== "hidden") || (access === "scratch" && !isDir),
       title: LOOK[access].words,
       onclick: () => setRule(entry.path, access),
     }, h("span", { class: `chip st-${access}` }), LOOK[access].name))),
+    !own && choices.includes(look) ? h("p", { class: "muted small" },
+      "The dashed button is what it gets now. Click one to give this path its own rule.") : null,
     outsideLink ? h("p", { class: "muted small" }, "Opening paths outside the project isn't supported yet.") : null,
     own ? h("button", { onclick: () => removeRule(entry.path) }, "Remove this rule") : null,
     wildcards(entry, own));
@@ -536,7 +614,7 @@ function wildcards(entry, own) {
   const patterns = wildcardsFor(entry.path);
   if (!patterns.length) return null;
   return h("div", {},
-    h("h2", { style: null }, "Same rule for every one like this"),
+    h("h2", {}, "Same rule for every one like this"),
     own ? null : h("p", { class: "muted small" }, "Choose a state above first."),
     patterns.map((p) => h("div", { class: "domain" },
       h("span", {}, h("code", {}, p), " ", h("span", { class: "muted small" },
@@ -585,6 +663,7 @@ async function doSave() {
   const result = await api("/api/save", S.config);
   if (result.error) { S.error = result.error; render(); return; }
   S.saved = result.written;
+  S.savedConfig = JSON.stringify(S.config);
   S.notice = null;
   S.step = 3;
   await refresh();
@@ -676,9 +755,26 @@ function describe(event) {
   return [event.message || event.kind, "warning"];
 }
 
+// The live screen's top part changes only when these do
+const liveHead = () => `${S.live.id}|${S.live.ended}|${S.data.sessions.length}`;
+
 function liveScreen() {
   const live = S.live;
   const sessions = S.data.sessions;
+  return h("div", { class: "stack", "data-head": liveHead() },
+    h("div", { class: "row" },
+      h("h1", {}, "Live view"),
+      live.id ? h("span", { class: `badge ${live.ended ? "lock" : "changes"}` }, live.ended ? "finished" : "● live") : null,
+      h("select", { "aria-label": "Session", onchange: (ev) => openSession(ev.target.value) },
+        h("option", { value: "", disabled: true, selected: !live.id }, "Choose a session…"),
+        sessions.map((x) => h("option", { value: x.id, selected: x.id === live.id },
+          `${x.id.replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}/, "$1-$2-$3 $4:$5")} · ${x.mode}${x.ended ? "" : " (running)"} · ${x.events} events`)))),
+    h("p", { class: "muted" }, "This shows what the agent tried and what it got. It is for awareness: the box itself is what protects you. Connections made straight to an IP address, without a name, are blocked but not shown here."),
+    liveBody());
+}
+
+function liveBody() {
+  const live = S.live;
   const walls = live.events.filter((e) => e.wall);
   const shown = live.events
     .filter((e) => !live.onlyWalls || e.wall)
@@ -690,16 +786,7 @@ function liveScreen() {
     seen.n += 1;
     names.set(e.name, seen);
   }
-  return h("div", { class: "stack" },
-    h("div", { class: "row" },
-      h("h1", {}, "Live view"),
-      live.id ? h("span", { class: `badge ${live.ended ? "lock" : "changes"}` }, live.ended ? "finished" : "● live") : null,
-      h("select", { "aria-label": "Session", onchange: (ev) => openSession(ev.target.value) },
-        h("option", { value: "", disabled: true, selected: !live.id }, "Choose a session…"),
-        sessions.map((x) => h("option", { value: x.id, selected: x.id === live.id },
-          `${x.id.replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}/, "$1-$2-$3 $4:$5")} · ${x.mode}${x.ended ? "" : " (running)"} · ${x.events} events`)))),
-    h("p", { class: "muted" }, "This shows what the agent tried and what it got. It is for awareness: the box itself is what protects you. Connections made straight to an IP address, without a name, are blocked but not shown here."),
-    !live.id ? h("div", { class: "card" }, h("p", {}, "Start the agent with coopedup run to watch it here, or pick a past session above.")) :
+  return !live.id ? h("div", { class: "card" }, h("p", {}, "Start the agent with coopedup run to watch it here, or pick a past session above.")) :
     h("div", { class: "layout live" },
       h("div", { class: "card" },
         h("h2", {}, "Counts"),
@@ -728,7 +815,7 @@ function liveScreen() {
             h("td", {}, result,
               e.wall && e.kind === "file" && e.path ? h("div", {}, h("button", { onclick: () => openInBox(e.path) }, "Open in the box editor")) : null));
         }))),
-        shown.length ? null : h("p", { class: "muted small" }, "Nothing yet."))));
+        shown.length ? null : h("p", { class: "muted small" }, "Nothing yet.")));
 }
 
 function allowWebsite(name) {
@@ -750,8 +837,37 @@ function openInBox(path) {
 // ---------- closing ----------
 
 let pinger = null;
+let stopped = false;
+let closeAsked = false;
+
+const UNSAVED = "Your choices aren't saved yet. Click “Close without saving” to stop anyway, or go to Review & save.";
+const unsaved = () => !!S.config && JSON.stringify(S.config) !== S.savedConfig;
+function closeArmed() { // called by render; drops the question once nothing is unsaved
+  if (closeAsked && !unsaved()) {
+    closeAsked = false;
+    if (S.notice === UNSAVED) S.notice = null;
+  }
+  return closeAsked;
+}
+
+// Choices live only in this page until saved: the first Close asks, in the
+// page (no browser dialog), the second one stops.
+function onClose() {
+  if (unsaved() && !closeAsked) {
+    closeAsked = true;
+    S.notice = UNSAVED;
+    render();
+    return;
+  }
+  closeApp();
+}
+
+window.addEventListener("beforeunload", (ev) => { // closing or reloading the tab
+  if (!stopped && unsaved()) ev.preventDefault();
+});
 
 function showClosed() {
+  stopped = true;
   clearInterval(pinger);
   document.body.replaceChildren(h("main", { class: "closed" },
     h("h1", {}, "coopedup has stopped"),
@@ -779,7 +895,7 @@ function watchServer() {
 
 // ---------- start ----------
 
-document.getElementById("close").addEventListener("click", closeApp);
+document.getElementById("close").addEventListener("click", onClose);
 watchServer();
 
 (async () => {
@@ -787,11 +903,12 @@ watchServer();
     S.data = await api("/api/state");
     if (S.data.error) throw new Error(S.data.error);
     S.config = S.data.config;
+    S.savedConfig = JSON.stringify(S.config);
     S.step = S.data.live ? 4 : S.data.configExists && !S.data.configError ? 1 : 0;
     if (S.data.live) openSession(S.data.live);
     await refresh();
     if (S.data.configError) {
-      S.notice = `your .coopedup/config.json can't be used (${S.data.configError}). ` +
+      S.notice = `Your .coopedup/config.json can't be used (${S.data.configError}). ` +
         "The page starts from a fresh, safe setup; saving replaces that file, and you see the change first.";
       render();
     }
