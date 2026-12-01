@@ -44,7 +44,14 @@ from coopedup.generator import (
     project_files,
 )
 from coopedup.live import follow, list_sessions, sessions_dir
-from coopedup.patterns import PROTECTED, PlanError, build_plan, expand, match
+from coopedup.patterns import (
+    PROTECTED,
+    PlanError,
+    build_plan,
+    could_be_protected,
+    expand,
+    match,
+)
 from coopedup.runner import state_dir
 from coopedup.scanner import scan
 
@@ -283,7 +290,9 @@ def preview(server: GuiServer, body: object) -> dict[str, Any]:
             )
     return {
         "access": {rel: [acc, rule] for rel, acc, rule in plan.explained},
-        "protected": {rel: _reason(rel) for rel in server.paths if _reason(rel)},
+        "protected": {
+            rel: why for rel in server.paths if (why := _reason(rel)) is not None
+        },
         "notes": list(plan.notes),
         "changed": changed,
         "diff": "".join(diffs),
@@ -325,6 +334,8 @@ def close(server: GuiServer, _body: object = None) -> dict[str, Any]:
 
 
 def _reason(rel: str) -> str | None:
+    if not could_be_protected(rel):  # skips nearly every path, fast
+        return None
     for pattern, reason in PROTECTED:
         if match(pattern, rel):
             return reason

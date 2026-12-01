@@ -83,14 +83,23 @@ function changed() {
   render();
 }
 
+// On a big project an answer can take seconds, and answers can arrive out of
+// order: only the answer to the latest request counts. The picture is faded
+// until it arrives.
+let asked = 0;
 async function refresh() {
+  const mine = ++asked;
+  document.body.classList.add("busy");
+  let result, error = null;
   try {
-    const result = await api("/api/preview", S.config);
-    if (result.error) S.error = result.error;
-    else { S.error = null; S.preview = result; }
+    result = await api("/api/preview", S.config);
   } catch (e) {
-    S.error = String(e.message || e);
+    error = String(e.message || e);
   }
+  if (mine !== asked) return; // a newer request is on its way
+  document.body.classList.remove("busy");
+  if (error || result.error) S.error = error || result.error;
+  else { S.error = null; S.preview = result; }
   render();
 }
 

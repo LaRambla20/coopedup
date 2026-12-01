@@ -89,6 +89,8 @@ input[type=text] { font: inherit; padding: .35rem .5rem; border: 1px solid var(-
 /* Picture */
 .picture svg { width: 100%; height: auto; display: block; }
 .picture svg { fill: var(--ink); }
+.busy .picture svg, .busy .node .chip { opacity: .45; transition: opacity .15s; }
+.busy .picture { cursor: progress; }
 .picture text { font: 12px system-ui, sans-serif; }
 .picture .label-muted { fill: var(--muted); }
 .tile { cursor: pointer; }

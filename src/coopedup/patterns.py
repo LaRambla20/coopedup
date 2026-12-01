@@ -16,10 +16,12 @@ follows symlinks, so a pattern can't reach outside the project through one.
 
 from __future__ import annotations
 
+import functools
 import os
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from fnmatch import fnmatchcase
+from fnmatch import fnmatchcase, translate
 from pathlib import Path
 
 from coopedup.config import ACCESS_LEVELS, Config, PathRule
@@ -130,13 +132,31 @@ def is_protected(rel: str, *, is_file: bool) -> bool:
     )
 
 
+# A path can only match a pattern if its own name matches the pattern's last
+# part, so one regex on the name skips almost every file before the full
+# match. Exact, not a heuristic, as long as no pattern ends in "**".
+_LAST_PARTS = {p.rsplit("/", 1)[-1] for p, _ in PROTECTED} | {
+    p.rsplit("/", 1)[-1] for p in PROTECTED_IF_FILE
+}
+if "**" in _LAST_PARTS:  # fail loudly at import, not silently in the box
+    raise RuntimeError("a PROTECTED pattern ending in ** breaks the name filter")
+_MAYBE_PROTECTED = re.compile("|".join(translate(s) for s in _LAST_PARTS))
+
+
+def could_be_protected(rel: str) -> bool:
+    """Cheap first check: False means ``rel`` is certainly not protected."""
+    return bool(_MAYBE_PROTECTED.match(rel.rpartition("/")[2]))
+
+
 def protected_paths(root: Path) -> set[str]:
     """Protected paths that exist in the project: one walk, no symlinks followed."""
-    # ponytail: walks the whole project at every run. Fine for code projects;
-    # cache or limit to visible mounts if huge data folders make it slow.
+    # ponytail: walks the whole project at every run (about 1 s per 100,000
+    # files). Cache it, or limit it to visible mounts, if that's too slow.
     found = set()
     for dirpath, dirnames, filenames in os.walk(root):
         for name in dirnames + filenames:
+            if not could_be_protected(name):
+                continue
             path = Path(dirpath) / name
             rel = path.relative_to(root).as_posix()
             if is_protected(rel, is_file=path.is_file() and not path.is_symlink()):
@@ -197,8 +217,12 @@ def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
 
     base = "read-write" if config.mode == "open" else None  # None: not in the box
 
+    @functools.cache  # the GUI asks about every path, some of them twice
+    def winner(rel: str) -> PathRule | None:
+        return winning_rule(rel, matches)
+
     def rule_access(rel: str) -> str | None:
-        rule = winning_rule(rel, matches)
+        rule = winner(rel)
         return rule.access if rule else base
 
     # A hidden link that points inside the project still leads to its target
@@ -223,6 +247,7 @@ def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
         parts = rel.split("/")
         return any("/".join(parts[:d]) in paths for d in range(1, len(parts) + 1))
 
+    @functools.cache  # asked for parents again and again
     def access(rel: str) -> str | None:
         if not rel:
             return base
@@ -263,11 +288,14 @@ def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
         )
     )
 
+    @functools.cache  # a hidden path asks about its parents: answer each once
     def shown(rel: str) -> str | None:
         """What the box shows. A link that leads outside leads nowhere, and
         something hidden inside a place that is out of the box is out too."""
-        path = root / rel
-        if path.is_symlink() and not path.resolve().is_relative_to(root):
+        # os.path: one stat, no Path object (it runs for every explained path)
+        if os.path.islink(os.path.join(root, rel)) and not (
+            (root / rel).resolve().is_relative_to(root)
+        ):
             return None
         here = access(rel)
         if here == "hidden" and rel and shown(rel.rpartition("/")[0]) is None:
@@ -278,7 +306,7 @@ def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
         (
             rel,
             shown(rel),
-            w.pattern if (w := winning_rule(rel, matches)) else None,
+            w.pattern if (w := winner(rel)) else None,
         )
         for rel in explain
     )

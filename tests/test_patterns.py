@@ -1,9 +1,18 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
 from coopedup.config import Config, PathRule
-from coopedup.patterns import Mount, PlanError, build_plan, expand, winning_rule
+from coopedup.patterns import (
+    Mount,
+    PlanError,
+    build_plan,
+    expand,
+    is_protected,
+    protected_paths,
+    winning_rule,
+)
 from tests.fixtures import make_reference_project
 
 
@@ -235,6 +244,37 @@ class ProtectedTest(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
+
+    def test_name_filter_misses_nothing(self) -> None:
+        # protected_paths skips names that can't match; it must find exactly
+        # what checking every path would.
+        for rel in (
+            ".git/worktrees/w1/gitdir",
+            ".git/modules/a/b/hooks/x",
+            "a/.env.local",
+            "a/my.code-workspace",
+            ".mcp.json",
+            ".worktreeinclude",
+            "a/.envrc",
+            "a/AGENTS.md",
+            "a/.idea/x",
+            "a/.devcontainer/x",
+            "a/envrc",  # decoys
+            "a/config",
+        ):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x\n")
+        every = set()
+        for dirpath, dirs, files in os.walk(self.root):
+            for name in dirs + files:
+                path = Path(dirpath) / name
+                rel = path.relative_to(self.root).as_posix()
+                if is_protected(rel, is_file=path.is_file() and not path.is_symlink()):
+                    every.add(rel)
+        self.assertEqual(protected_paths(self.root), every)
+        self.assertIn(".git/worktrees/w1/gitdir", every)
+        self.assertNotIn("a/config", every)
 
     def test_never_writable(self) -> None:
         protected = [

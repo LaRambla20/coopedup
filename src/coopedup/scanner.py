@@ -12,6 +12,7 @@ import subprocess
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
+from stat import S_ISDIR, S_ISLNK, S_ISREG
 
 SECRET_NAMES = (
     ".env",
@@ -45,31 +46,32 @@ def scan(root: Path) -> list[Entry]:
     ignored = _gitignored(root)
     sizes: dict[str, int] = {}
     kinds: dict[str, str] = {}
+    # Plain strings and one lstat per entry: Path.relative_to and repeated
+    # is_* calls made this several times slower on big projects.
+    skip = len(str(root)) + 1
     for dirpath, dirnames, filenames in os.walk(root, topdown=False):
-        base = Path(dirpath)
+        prefix = dirpath[skip:].replace(os.sep, "/")  # "" for the root itself
         total = 0
         for name in filenames + dirnames:
-            path = base / name
-            rel = path.relative_to(root).as_posix()
+            rel = f"{prefix}/{name}" if prefix else name
             if rel in sizes:  # a real folder, already summed
                 total += sizes[rel]
                 continue
-            st = path.lstat()
+            st = os.lstat(os.path.join(dirpath, name))
             kinds[rel] = (
                 "symlink"
-                if path.is_symlink()
+                if S_ISLNK(st.st_mode)
                 else "file"
-                if path.is_file()
-                else "dir"
-                if path.is_dir()  # a folder os.walk couldn't open
+                if S_ISREG(st.st_mode)
+                else "dir"  # a folder os.walk couldn't open
+                if S_ISDIR(st.st_mode)
                 else "other"
             )
             sizes[rel] = st.st_size
             total += st.st_size
-        if base != root:
-            rel = base.relative_to(root).as_posix()
-            sizes[rel] = total
-            kinds[rel] = "dir"
+        if prefix:
+            sizes[prefix] = total
+            kinds[prefix] = "dir"
 
     entries = []
     for rel in sorted(sizes, key=lambda r: (r.count("/"), r)):
