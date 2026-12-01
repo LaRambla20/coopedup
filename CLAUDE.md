@@ -10,10 +10,12 @@ the user chose. `PLAN-coopedup.md` is the design and the source of truth: read
 it before a phase, and especially **section 4 (safety rules 1–13)**, which the
 code must never break. Work one phase at a time (section 6); `CHANGELOG.md`
 says which phases are done. The MVP (Phases 0–5) is done; next in the plan
-are Phase 6 (Codex) onwards.
+are Phase 6 (Codex) onwards. Ideas with no phase yet (speed limits, page
+findings, ideas from agentbox/agentcage) are listed at the end of section 6.
 
 `reference/` (gitignored, local only) holds the user's verified
-`claude-devcontainer` template that the box files were ported from.
+`claude-devcontainer` template that the box files were ported from, and the
+READMEs of `fletchgqc/agentbox` and `agentcage/agentcage` the plan borrows from.
 
 ## Commands
 
@@ -25,7 +27,8 @@ make golden                 # rewrite tests/golden/ after an intended generator 
 make test-integration       # starts real Docker boxes; see below
 uv run python -m unittest tests.test_patterns.PlanTest.test_reference_case_in_open_mode   # one test
 uv run coopedup <command> --project <dir>    # try the CLI on a project
-XDG_STATE_HOME=<scratch dir> uv run coopedup gui --project <dir>   # keep test sessions out of ~/.local/state
+XDG_STATE_HOME=<scratch dir> uv run coopedup gui --no-browser --project <dir>   # keep test sessions out of ~/.local/state
+node --check src/coopedup/web/app.js   # make lint doesn't cover the page's JS
 ```
 
 **Never use Docker yourself** (no Docker socket for the agent building this).
@@ -54,6 +57,9 @@ page only carry decisions out or display them.
   table (rule 12a: paths that could make something run on the host, always
   read-only in the box). The same table drives `tripwire.py`. `explain=`
   lets the GUI show per-path state without re-implementing the logic.
+- `scanner.py`: the project tree for `scan` and the page (kind, size, link
+  target, git-ignored, warnings); never reads contents (rule 7).
+  `doctor.py`: host checks with the fix for each. `cli.py`: the commands.
 - `generator.py`: config → `.coopedup/generated/*` (copied from
   `templates/`: Dockerfile, entrypoint, firewall, mask check), the Claude
   managed settings, `.coopedup/README.md`, a merge into
@@ -105,6 +111,16 @@ page only carry decisions out or display them.
   attributes; set styles from JS (`el.style`). A CSS `fill:` rule beats an
   SVG element's `fill` attribute, so don't put colours in CSS rules that
   match SVG text or shapes coloured per element.
+- Speed: the page calls `build_plan(explain=<every path>)` on each click
+  and `scan` at load, and real projects have 50,000+ files. Keep per-path
+  work cheap (no `Path.relative_to`, one `lstat`, cache with
+  `functools.cache`) and time changes on a generated 100,000-file tree.
+- `web/app.js`: `render()` rebuilds the screen; `remember`/`restore` put
+  back focus, scroll and typed text, matched by `data-key`. Give new
+  focusable elements a stable `data-key`. Only the answer to the latest
+  `/api/preview` counts (`asked`).
+- `doctor.collect()` runs `docker info`: don't call it (or `gui.state`)
+  from scripts; time `scan` and `preview` instead.
 
 ## Rules for changes
 
