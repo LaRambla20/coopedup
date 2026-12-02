@@ -8,15 +8,16 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from coopedup import known
 from coopedup.config import Config, PathRule
 from coopedup.gui import TOKEN_HEADER, GuiServer
 from coopedup.live import end_session, new_session
-from coopedup.patterns import Plan
+from coopedup.patterns import Plan, build_plan
 from tests.fixtures import make_reference_project
 
 
-class GuiTest(unittest.TestCase):
-    """Rule 6: local only, token, Host and Origin checks, no CORS."""
+class PageCase(unittest.TestCase):
+    """A page server on the reference project, and helpers to call it."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -69,6 +70,10 @@ class GuiTest(unittest.TestCase):
         status, _, data = self.request(method, path, body)
         self.assertEqual(status, 200, data)
         return json.loads(data)
+
+
+class GuiTest(PageCase):
+    """Rule 6: local only, token, Host and Origin checks, no CORS."""
 
     # ---- rule 6 ----
 
@@ -136,7 +141,7 @@ class GuiTest(unittest.TestCase):
         )
 
     def test_ping_needs_the_token(self) -> None:
-        self.assertEqual(self.json("GET", "/api/ping"), {"ok": True})
+        self.assertEqual(self.json("GET", "/api/ping"), {"ok": True, "live": None})
         self.assertEqual(self.request("GET", "/api/ping", token=None)[0], 403)
 
     def test_close_stops_the_server(self) -> None:
@@ -252,6 +257,70 @@ class GuiTest(unittest.TestCase):
             counts["counts"], {"trials/*/third_party/msgs": 2, "**/m1.txt": 1}
         )
         self.assertIn("error", self.json("POST", "/api/expand", ["/etc"]))
+
+
+class NewItemsTest(PageCase):
+    """Items added since the last run: hidden until decided on the page."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.config = Config(mode="open")
+        (self.root / ".coopedup").mkdir()
+        (self.root / ".coopedup/config.json").write_text(self.config.to_json())
+        plan = build_plan(self.root, self.config)
+        known.save(self.server.state, known.listing(self.root, plan))
+        (self.root / "exports").mkdir()
+        (self.root / "exports/a.csv").write_text("x\n")
+        (self.root / "notes.txt").write_text("x\n")
+        self.assertEqual(
+            self.json("GET", "/api/state")["new"], ["exports", "notes.txt"]
+        )
+
+    def body(self, visible: list[str], config: Config | None = None) -> object:
+        return {"config": (config or self.config).to_dict(), "visible": visible}
+
+    def test_new_items_are_hidden_until_made_visible(self) -> None:
+        access = self.json("POST", "/api/preview", self.body([]))["access"]
+        self.assertEqual(access["exports"][0], "hidden")
+        self.assertEqual(access["exports/a.csv"][0], "hidden")
+        access = self.json("POST", "/api/preview", self.body(["exports"]))["access"]
+        self.assertEqual(access["exports/a.csv"][0], "read-write")
+        self.assertEqual(access["notes.txt"][0], "hidden")
+
+    def test_saving_makes_decided_items_known_with_their_contents(self) -> None:
+        config = Config(mode="open", paths=(PathRule("notes.txt", "read-only"),))
+        left = self.json("POST", "/api/save", self.body(["exports"], config))["new"]
+        self.assertEqual(left, [])
+        seen = known.load(self.server.state)
+        assert seen is not None
+        self.assertTrue({"exports", "exports/a.csv", "notes.txt"} <= seen)
+        self.assertEqual(self.json("GET", "/api/state")["new"], [])
+
+    def test_undecided_items_stay_new(self) -> None:
+        left = self.json("POST", "/api/save", self.body(["notes.txt"]))["new"]
+        self.assertEqual(left, ["exports"])
+        self.assertEqual(self.json("GET", "/api/state")["new"], ["exports"])
+
+    def test_only_new_items_can_be_made_visible(self) -> None:
+        error = self.json("POST", "/api/preview", self.body(["src"]))["error"]
+        self.assertIn("only items listed as new", error)
+
+    def test_start_needs_a_waiting_run(self) -> None:
+        state = self.json("GET", "/api/state")
+        self.assertFalse(state["canStart"])
+        self.assertIn(
+            "coopedup run", self.json("POST", "/api/start", self.body([]))["error"]
+        )
+
+    def test_start_saves_then_releases_the_run(self) -> None:
+        event = threading.Event()
+        self.server.start_event = event
+        self.assertTrue(self.json("GET", "/api/state")["canStart"])
+        self.json("POST", "/api/start", self.body(["notes.txt"]))
+        self.assertTrue(event.is_set())
+        self.assertTrue((self.root / ".coopedup/config.json").exists())
+        self.server.go_live(self.root / "session")
+        self.assertEqual(self.json("GET", "/api/ping")["live"], "session")
 
 
 if __name__ == "__main__":

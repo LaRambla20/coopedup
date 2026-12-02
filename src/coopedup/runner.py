@@ -10,6 +10,7 @@ import hashlib
 import os
 import re
 import secrets
+import select
 import shutil
 import subprocess
 import sys
@@ -18,17 +19,31 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from coopedup import known
 from coopedup.config import CONFIG_PATH, Config, load_config
 from coopedup.generator import GENERATED, project_files
 from coopedup.live import Recorder, end_session, new_session
 from coopedup.patterns import Plan, PlanError, build_plan
-from coopedup.tripwire import changes, report, snapshot
+from coopedup.tripwire import changes, read_texts, report, snapshot, text_diff
 
 # Root needs these for the firewall (NET_ADMIN, NET_RAW as in the reference),
 # to run the box's DNS server on port 53 (NET_BIND_SERVICE), to switch to
 # uid 1000 (SETUID, SETGID) and to empty the bounding set on the way
 # (SETPCAP: prctl(2) PR_CAPBSET_DROP). The agent keeps none of them.
-CAPS = ("NET_ADMIN", "NET_RAW", "NET_BIND_SERVICE", "SETUID", "SETGID", "SETPCAP")
+# Root's only, before the drop: the agent gets none (entrypoint.sh empties
+# its bounding set, and verify checks it). KILL: root may signal a process of
+# another user only with it (kill(2)), and tini (--init) forwards signals such
+# as a terminal resize to the agent, which runs as uid 1000. Without it tini
+# stops with "Operation not permitted" and takes the box down.
+CAPS = (
+    "NET_ADMIN",
+    "NET_RAW",
+    "NET_BIND_SERVICE",
+    "SETUID",
+    "SETGID",
+    "SETPCAP",
+    "KILL",
+)
 UPSTREAM_IN_BOX = "/etc/coopedup/upstream-dns.txt"
 # Docker's own fallback when the computer has no usable DNS server listed.
 DOCKER_FALLBACK_DNS = ("8.8.8.8", "8.8.4.4")
@@ -136,10 +151,8 @@ def docker_run_args(
     args += ["--dns", "127.0.0.1"]
     args += ["--mount", _bind(dns_file, UPSTREAM_IN_BOX, readonly=True)]
 
-    if config.mode == "open":
-        args += ["--mount", _bind(project, "/workspace", readonly=False)]
-    else:  # sealed: an empty workspace; new top-level files are lost on stop
-        args += ["--tmpfs", f"/workspace:{NODE}"]
+    # Both modes: the whole project, then the plan's mounts on top of it.
+    args += ["--mount", _bind(project, "/workspace", readonly=False)]
     for m in plan.mounts:
         source, target = project / m.path, f"/workspace/{m.path}"
         if m.access == "hidden":
@@ -170,6 +183,7 @@ class Box:
     plan: Plan
     name: str
     state: Path
+    new: tuple[str, ...] = ()  # added since the last run: hidden this time
 
 
 def prepare(
@@ -182,7 +196,11 @@ def prepare(
     project = project.resolve()
     files = check_up_to_date(project)
     config = load_config(project / CONFIG_PATH)
+    state = state_dir(project)
     plan = build_plan(project, config)
+    new = new_since_last_run(project, state, plan, config.mode)
+    if new:
+        plan = build_plan(project, config, new=new)
     for note in plan.notes:
         print(f"coopedup: note: {note}")
     missing = [n for n in config.secret_env if n not in os.environ]
@@ -205,7 +223,6 @@ def prepare(
             raise PlanError("the image build failed (see above); the box did not start")
         remove_old_images(docker, image)
 
-    state = state_dir(project)
     state.mkdir(parents=True, exist_ok=True)
     name = f"coopedup-{project_id(project)}-{secrets.token_hex(3)}"
     plan_file = state / "mounts.tsv"
@@ -227,7 +244,42 @@ def prepare(
         pass_env=pass_env,
         name=name,
     )
-    return Box(docker, args, project, config, plan, name, state)
+    return Box(docker, args, project, config, plan, name, state, tuple(new))
+
+
+def new_since_last_run(
+    project: Path, state: Path, plan: Plan, mode: str = "open"
+) -> list[str]:
+    """Items added outside a box run, which the box hides until the user
+    decides. The first time, everything there is taken as seen."""
+    current = known.listing(project, plan)
+    seen = known.load(state)
+    if seen is None:
+        known.save(state, current)
+        print("coopedup: note: from now on, files and folders you add are hidden")
+        print("  in the box until you decide (coopedup gui).")
+        return []
+    new = known.new_items(seen, current, mode)
+    if len(new) > known.LIMIT:
+        raise PlanError(
+            f"{len(new)} new items since the last run: too many to hide one by "
+            "one. Look at them in 'coopedup gui' first."
+        )
+    if new:
+        shown = "".join(f"\n  {rel}" for rel in new[:20])
+        more = f"\n  ...and {len(new) - 20} more" if len(new) > 20 else ""
+        print(
+            f"coopedup: {len(new)} new item(s) since the last run, hidden in the "
+            f"box for now:{shown}{more}\n"
+            "  To give the agent access, open 'coopedup gui'."
+        )
+    return new
+
+
+def remember_project(box: Box) -> None:
+    """After a run: what's there now is known, except what's still undecided.
+    Files the agent made are known from now on, so never hidden next time."""
+    known.save(box.state, known.listing(box.project, box.plan) - set(box.new))
 
 
 @dataclass
@@ -261,18 +313,32 @@ def start(box: Box, mode: str, **popen: Any) -> Running:
 
 def run(project: Path, mode: str, extra: list[str], *, live_page: bool = True) -> int:
     box = prepare(project, mode, extra)
-    before = snapshot(box.project)
     server = None
-    running = start(box, mode)
     try:
-        if live_page:
-            server = start_live_page(box.project, running.session)
-        return running.process.wait()
+        if box.new and live_page and sys.stdin.isatty():
+            server = start_setup_page(box.project)
+            wait_for_start(server.start_event)
+            if server.start_event.is_set():  # decided on the page: apply it
+                box = prepare(project, mode, extra)
+        before = snapshot(box.project)
+        texts = read_texts(box.project, box.plan.unlocked)
+        running = start(box, mode)
+        try:
+            if server is not None:
+                server.go_live(running.session)
+            elif live_page:
+                server = start_live_page(box.project, running.session)
+            return running.process.wait()
+        finally:
+            running.finish()
+            remember_project(box)
+            sys.stdout.write(report(changes(before, snapshot(box.project))))
+            sys.stdout.write(
+                text_diff(texts, read_texts(box.project, box.plan.unlocked))
+            )
     finally:
-        running.finish()
         if server is not None:
             server.shutdown()
-        sys.stdout.write(report(changes(before, snapshot(box.project))))
 
 
 def start_live_page(project: Path, session: Path) -> Any:
@@ -283,6 +349,34 @@ def start_live_page(project: Path, session: Path) -> Any:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"coopedup: watch the agent live at {server.url}", flush=True)
     return server
+
+
+def start_setup_page(project: Path) -> Any:
+    """The page, to decide on new items; its "Save and start" sets the event.
+    Once the agent runs, the same page becomes the live view."""
+    from coopedup.gui import GuiServer, _open_quietly
+
+    server = GuiServer(project, start=threading.Event())
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    print(f"coopedup: decide on the page:\n  {server.url}", flush=True)
+    _open_quietly(server.url)
+    return server
+
+
+def wait_for_start(event: threading.Event) -> None:
+    """Until the page's "Save and start", or `start` typed here (which keeps
+    the new items hidden). Nothing reads the keyboard after this returns, so
+    the agent gets the terminal to itself."""
+    print("  Then click 'Save and start the agent', or type start and press")
+    print("  Enter to start now with the new items hidden.", flush=True)
+    while not event.is_set():
+        ready, _, _ = select.select([sys.stdin], [], [], 0.3)
+        if not ready:
+            continue
+        line = sys.stdin.readline()
+        if not line or line.strip() == "start":  # end of input: just go
+            return
+        print("coopedup: type start (or use the page)", flush=True)
 
 
 def host_dns_servers(

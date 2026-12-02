@@ -149,7 +149,8 @@ class HostTest(unittest.TestCase):
         self.assertEqual(access_at("results/x.csv", MOUNTS, "open"), "hidden")
         self.assertEqual(access_at("docs", MOUNTS, "open"), "read-only")
         self.assertEqual(access_at("src/a.py", MOUNTS, "open"), "read-write")
-        self.assertIsNone(access_at("src/a.py", MOUNTS, "sealed"))
+        # sealed: only a top-level item new since the start has no mount
+        self.assertEqual(access_at("new.txt", MOUNTS, "sealed"), "read-write")
         self.assertEqual(access_at("resultsX", MOUNTS, "open"), "read-write")
 
     def test_clean_labels_walls(self) -> None:

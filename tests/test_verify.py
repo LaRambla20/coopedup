@@ -71,10 +71,11 @@ class CanaryTest(unittest.TestCase):
         self.assertNotIn(self.root / "docs", targets)  # visible: no canary
         self.assertNotIn(self.root, targets)  # the root is visible in open mode
 
-    def test_sealed_mode_also_targets_the_root(self) -> None:
+    def test_sealed_mode_targets_hidden_top_level_items(self) -> None:
         config = Config(mode="sealed", paths=(PathRule("src", "read-write"),))
         targets = canary_targets(self.root, config, build_plan(self.root, config))
-        self.assertIn(self.root, targets)
+        self.assertNotIn(self.root, targets)  # the root is in the box now
+        self.assertIn(self.root / "trials", targets)
 
     def test_written_then_removed(self) -> None:
         targets = [self.root / "results", self.root / "docs"]

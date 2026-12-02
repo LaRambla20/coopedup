@@ -10,15 +10,17 @@ history.replaceState(null, "", "/"); // keep the token out of the address bar
 const STEPS = ["Welcome", "Your box", "Review & save", "Next steps", "Live"];
 const AGENTS = { "claude-code": "Claude Code", "codex": "Codex" };
 const LOOK = {
-  "hidden": { name: "Hidden", short: "hidden", words: "The agent sees an empty place here: a solid wall." },
+  "hidden": { name: "Hidden", short: "hidden", words: "The agent sees the name, but an empty place behind it: a solid wall." },
   "read-only": { name: "Read only", short: "window", words: "The agent can look, not change: a window." },
   "read-write": { name: "Read & write", short: "door", words: "The agent can read and change it: an open door." },
   "scratch": { name: "Scratch", short: "dashed door", words: "The agent sees an empty folder it can write in. Everything written there is lost when the box stops." },
-  "out": { name: "Out of the box", short: "not there", words: "Not in the box at all (sealed mode). The agent can't even see its name." },
+  "out": { name: "Leads nowhere", short: "nowhere", words: "A link to a place outside the project: in the box it leads nowhere." },
 };
+const UNLOCKABLE = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"]; // patterns.UNLOCKABLE
 const S = {
   step: 0, data: null, config: null, preview: null, error: null,
   selected: null, open: new Set(), counts: {}, saved: null, savedConfig: null, notice: null,
+  visible: new Set(), // new items the person made visible, until saved
   live: { id: null, events: [], ended: false, source: null, flash: {}, onlyWalls: false, tile: null },
 };
 
@@ -92,7 +94,7 @@ async function refresh() {
   document.body.classList.add("busy");
   let result, error = null;
   try {
-    result = await api("/api/preview", S.config);
+    result = await api("/api/preview", body());
   } catch (e) {
     error = String(e.message || e);
   }
@@ -101,6 +103,17 @@ async function refresh() {
   if (error || result.error) S.error = error || result.error;
   else { S.error = null; S.preview = result; }
   render();
+}
+
+// What preview, save and start get: the config, and the new items made visible
+const body = () => ({ config: S.config, visible: [...S.visible] });
+
+// Added since the last run and not decided yet: hidden in the box until then
+const isNew = (path) => !!S.data && S.data.new.includes(path) && !S.visible.has(path);
+
+function toggleVisible(path) {
+  S.visible.has(path) ? S.visible.delete(path) : S.visible.add(path);
+  changed();
 }
 
 function ruleFor(pattern) {
@@ -238,7 +251,7 @@ function welcome() {
     h("div", { class: "hero" },
       h("div", {},
         h("h1", {}, "Set up a box for your coding agent"),
-        h("p", { class: "lead" }, "The box starts sealed. You choose what the agent can see and which websites it can reach. Nothing is written until you save, and you see every change first.")),
+        h("p", { class: "lead" }, "You choose what the agent can see and which websites it can reach. Nothing is written until you save, and you see every change first.")),
       h("div", { class: "card soft" },
         h("div", { class: "row" }, h("h2", {}, "Your computer"),
           h("span", { class: "pill" }, ready ? "ready" : "needs a fix")),
@@ -247,8 +260,9 @@ function welcome() {
           h("span", {}, c.what, c.ok ? null : h("code", { class: "fix" }, c.fix))))))),
     h("h2", {}, "How should the box start?"),
     h("div", { class: "modes" },
-      modeCard("sealed", "Sealed (recommended)", "Only what you open is in the box. Anything new in the project stays out automatically. New top-level files the agent creates are lost when the box stops."),
-      modeCard("open", "Open", "The whole project is in the box, except what you hide. Simpler, but anything new you add is visible until you hide it.")),
+      modeCard("open", "Open", "For everyday work. The agent can use the whole project and create files anywhere, except what you hide. Files you add later stay hidden until you decide."),
+      modeCard("sealed", "Sealed", "The safe start for a project you haven't sorted yet. Everything at the top starts hidden; you open up what the agent needs.")),
+    h("p", { class: "muted small" }, "In both modes the agent sees the names of hidden files and folders, never what's inside them."),
     h("div", { class: "row" },
       h("button", { class: "primary", onclick: () => { S.step = 1; render(); } }, "Continue")));
 }
@@ -260,7 +274,7 @@ function modeCard(mode, title, words) {
   const chosen = S.config.mode === mode;
   const cells = [0, 1, 2, 3].map((i) => {
     const inBox = sealed ? i === 0 : i !== 3;
-    const look = inBox ? "read-write" : "out";
+    const look = inBox ? "read-write" : "hidden";
     const [fill, bar] = STATE_COLORS[look];
     const x = inBox ? 22 : 182;
     const y = inBox ? 46 + (sealed ? 0 : i) * 18 : 30 + i * 18;
@@ -295,6 +309,8 @@ function mainScreen() {
         class: S.config.mode === mode ? "current" : null, "aria-pressed": String(S.config.mode === mode),
         "data-key": `switch:${mode}`, onclick: () => { S.config.mode = mode; changed(); },
       }, mode === "sealed" ? "Sealed" : "Open")))),
+    newItemsCard(),
+    instructionsCard(),
     h("div", { class: "layout" },
       h("div", { class: "card tree" }, h("h2", {}, "Project"), h("div", { role: "tree", "aria-label": "Project" }, tree())),
       h("div", {},
@@ -302,7 +318,52 @@ function mainScreen() {
         h("div", { class: "panels" }, cloudPanel(), keysPanel())),
       h("div", { class: "card" }, details())),
     h("div", { class: "row" },
-      h("button", { class: "primary", disabled: !!S.error, onclick: () => { S.step = 2; render(); } }, "Review & save")));
+      startButton(),
+      h("button", { class: S.data.canStart ? null : "primary", disabled: !!S.error, onclick: () => { S.step = 2; render(); } }, "Review & save")));
+}
+
+// Items added since the last run, outside the box: hidden until decided.
+function newItemsCard() {
+  const items = S.data.new.filter((p) => !S.visible.has(p) && !ruleFor(p));
+  if (!items.length) return null;
+  return h("div", { class: "card new-items" },
+    h("div", { class: "row" },
+      h("h2", {}, `New since the last run (${items.length})`),
+      h("button", { "data-key": "new:all", onclick: () => { items.forEach((p) => S.visible.add(p)); changed(); } }, "Make all visible")),
+    h("p", { class: "small" }, "You added these outside the box. They're hidden from the agent until you decide: make them visible, or click one to give it a state."),
+    h("ul", { class: "plain new-list" }, items.slice(0, 12).map((path) => h("li", {},
+      h("button", { class: "link", "data-key": `new:pick:${path}`, onclick: () => choose(path) }, h("code", {}, path)),
+      h("button", { class: "small", "data-key": `new:show:${path}`, onclick: () => toggleVisible(path) }, "Make visible")))),
+    items.length > 12 ? h("p", { class: "muted small" }, `…and ${items.length - 12} more (tagged “New” in the list).`) : null);
+}
+
+// Sealed hides your CLAUDE.md too: the agent wouldn't read your instructions.
+function instructionsCard() {
+  const files = S.data.entries.filter((e) => !e.path.includes("/") && UNLOCKABLE.includes(e.path)
+    && stateOf(e.path).look === "hidden" && !ruleFor(e.path));
+  if (!files.length) return null;
+  const names = files.map((e) => e.path);
+  return h("div", { class: "card soft hint" },
+    h("p", {}, `Your ${names.join(" and ")} ${names.length > 1 ? "are" : "is"} hidden, so the agent won't read your project instructions. `,
+      h("button", { "data-key": "open-instructions", onclick: () => { names.forEach((n) => S.config.paths.push({ pattern: n, access: "read-only" })); changed(); } },
+        "Make read only")));
+}
+
+// Shown when `coopedup run` opened this page and is waiting for it
+function startButton() {
+  if (!S.data.canStart) return null;
+  return h("button", { class: "primary", "data-key": "start", disabled: !!S.error || !S.preview, onclick: doStart }, "Save and start the agent");
+}
+
+async function doStart() {
+  const result = await api("/api/start", body());
+  if (result.error) { S.error = result.error; render(); return; }
+  S.savedConfig = JSON.stringify(S.config);
+  S.visible.clear();
+  S.data.new = result.new;
+  S.data.canStart = false;
+  S.notice = "Starting the agent in your terminal… this page turns into the live view.";
+  render();
 }
 
 function childrenOf() {
@@ -360,6 +421,7 @@ function treeRow(entry, depth, hasKids) {
     h("span", { class: "name" }, baseName(entry.path) + (entry.kind === "dir" ? "/" : "")),
     entry.kind === "symlink" ? h("span", { class: "badge link", title: `points to ${entry.link_target}` }, "↗ link") : null,
     protectedWhy ? h("span", { class: "badge lock", title: protectedWhy }, "🔒") : null,
+    isNew(entry.path) ? h("span", { class: "badge new", title: "Added since the last run: hidden until you decide" }, "New") : null,
     entry.warnings.length ? h("span", { class: "badge warn", title: entry.warnings.join("\n") }, "⚠") : null,
     changesBadge(entry, depth));
 }
@@ -450,7 +512,7 @@ function picture() {
   // Out of reach: hidden, and not in the box
   items.push(
     s("rect", { x: side.x, y: side.y, width: side.w, height: side.h, rx: 12, fill: "#e5e7eb", opacity: .55 }),
-    s("text", { x: side.x + 16, y: side.y + 26, class: "label-caption", fill: "#374151" }, "Out of reach: grey is hidden (an empty place in the box), white is not in the box at all"));
+    s("text", { x: side.x + 16, y: side.y + 26, class: "label-caption", fill: "#374151" }, "Out of reach: grey is hidden (the agent sees the name, never the contents); white is a link that leads nowhere"));
   grid(outside, side.x + 16, side.y + 40);
   if (!outside.length) {
     items.push(s("text", { x: side.x + 16, y: side.y + 60, class: "label-muted" },
@@ -471,6 +533,7 @@ function tile(entry, x, y, cell) {
   const { look } = stateOf(entry.path);
   const [fill, bar] = STATE_COLORS[look];
   const name = baseName(entry.path) + (entry.kind === "symlink" ? " ↗" : "");
+  const label = `${entry.path}: ${LOOK[look].name}${isNew(entry.path) ? " (new since the last run)" : ""}`;
   const room = Math.floor((cell.w - 44 - (changesInside().has(entry.path) ? 32 : 0)) / 6.6);
   const pick = () => {
     if (S.step === 4) { S.live.tile = S.live.tile === entry.path ? null : entry.path; render(); return; }
@@ -478,10 +541,10 @@ function tile(entry, x, y, cell) {
   };
   return s("g", {
     class: `tile ${flashClass(entry.path)}`, tabindex: 0, role: "button",
-    "aria-label": `${entry.path}: ${LOOK[look].name}`, "data-key": `tile:${entry.path}`,
+    "aria-label": label, "data-key": `tile:${entry.path}`,
     onclick: pick, onkeydown: onEnter(pick),
   },
-    s("title", {}, `${entry.path}: ${LOOK[look].name}`),
+    s("title", {}, label),
     s("rect", {
       x, y, width: cell.w, height: cell.h, rx: 6, fill,
       stroke: look === "scratch" ? bar : "#e5e7eb", "stroke-width": 1.5,
@@ -491,7 +554,8 @@ function tile(entry, x, y, cell) {
     tileIcon(entry, x + 14, y + 9, look === "out" ? "#6b7280" : "#111"),
     s("text", { x: x + 34, y: y + 19, fill: look === "out" ? "#6b7280" : "#111" },
       name.length > room ? `${name.slice(0, room - 1)}…` : name),
-    tileChanges(entry, x + cell.w - 34, y + 7));
+    tileChanges(entry, x + cell.w - 34, y + 7),
+    isNew(entry.path) ? s("circle", { cx: x + cell.w - 8, cy: y + 8, r: 3.5, fill: "#f59e0b", "aria-hidden": "true" }) : null);
 }
 
 // A friendly, generic robot (no product logo) in a round avatar at cx, cy
@@ -533,8 +597,7 @@ function tileChanges(entry, x, y) {
 }
 
 const KEY = [
-  ["out", "Not in the box at all: the agent can't even see its name. In sealed mode, this is everything you didn't open.", "data/ not opened: in the box there is no data/"],
-  ["hidden", "In the box, but covered: the agent sees an empty folder or an empty file.", ".env hidden: the agent opens an empty file"],
+  ["hidden", "The agent sees the name, but an empty folder or an empty file behind it.", ".env hidden: the agent opens an empty file"],
   ["read-only", "The agent can open it, but not change it.", "docs/ read only: it reads the docs, edits fail"],
   ["read-write", "The agent can read and change it. Changes land in your real project.", "src/ read & write: it edits your code"],
   ["scratch", "An empty folder the agent can write in. Everything in it is lost when the box stops; your real folder is never touched.", "results/ scratch: its outputs vanish at stop"],
@@ -543,6 +606,7 @@ const BADGES = [
   ["🔒", "Protected", "Never writable, so nothing can be planted there that runs on your computer later.", ".git/hooks, .vscode/, .env"],
   ["◆", "Changed inside", "Something inside this folder is handled differently. Hover the badge for the list.", "trials ◆2"],
   ["↗", "Link", "Points somewhere else. A link that leads outside the project leads nowhere in the box.", "data ↗"],
+  ["New", "New", "Added since the last run, outside the box: hidden until you decide.", "exports/ New"],
   ["⚠", "Warning", "Looks sensitive: a secret, ignored by git, or very large. Consider hiding it.", ".env ⚠"],
 ];
 
@@ -639,10 +703,20 @@ function details() {
     h("div", { class: "explain" },
       h("b", {}, `In the box: ${LOOK[look].name}. `), LOOK[look].words, " ",
       h("span", { class: "muted small" }, rule ? `Decided by the rule “${rule}”.` : `Decided by the ${S.config.mode} mode.`)),
-    protectedWhy ? h("p", {}, `🔒 Protected: ${protectedWhy}. It is never writable in the box.`) : null,
+    protectedWhy ? (UNLOCKABLE.includes(baseName(entry.path)) && !entry.path.startsWith(".claude/")
+      ? h("p", {}, `🔒 Protected: ${protectedWhy}. Read only in the box, unless you choose Read & write for this exact file.`)
+      : h("p", {}, `🔒 Protected: ${protectedWhy}. It is never writable in the box.`)) : null,
+    protectedWhy && look === "read-write" ? h("div", { class: "explain warn" },
+      "Unlocked: any agent you run in this folder outside the box will follow what the agent writes here. ",
+      "After each run, coopedup shows you every change.") : null,
+    S.data.new.includes(entry.path) && !own ? h("div", { class: "explain new" },
+      S.visible.has(entry.path)
+        ? "New since the last run, and you made it visible: it follows the folder above it."
+        : "New since the last run: hidden until you decide. Make it visible, or choose a state below.",
+      " ", h("button", { class: "small", "data-key": `new:toggle:${entry.path}`, onclick: () => toggleVisible(entry.path) },
+        S.visible.has(entry.path) ? "Hide it again" : "Make visible")) : null,
     // Solid outline: this path's own rule. Dashed: what it gets now from a
     // wider rule, the mode or a protection.
-    outChoice(entry, look, own),
     h("div", { class: "state-buttons" }, choices.map((access) => h("button", {
       class: own && own.access === access ? "chosen" : look === access ? "inherited" : null,
       "aria-pressed": String(look === access),
@@ -655,29 +729,6 @@ function details() {
     outsideLink ? h("p", { class: "muted small" }, "Opening paths outside the project isn't supported yet.") : null,
     own ? h("button", { onclick: () => removeRule(entry.path) }, "Remove this rule") : null,
     wildcards(entry, own));
-}
-
-// "Out of the box" is not a rule: in sealed mode a path is out when no rule
-// puts it in, so choosing it removes the path's own rule. It can't be done
-// below a folder that is in the box, or in open mode: Docker mounts that
-// folder (or the project) whole, so the agent sees every name in it. Hidden
-// is the closest there.
-function outChoice(entry, look, own) {
-  const parent = entry.path.includes("/") ? stateOf(entry.path.slice(0, entry.path.lastIndexOf("/"))).look : "out";
-  const why = S.config.mode === "open"
-    ? "In open mode the whole project is in the box. Hide it instead (the agent sees an empty place), or switch to sealed."
-    : ["hidden", "scratch"].includes(parent) ? `The folder above it is ${LOOK[parent].name.toLowerCase()}: the agent sees an empty folder there, so it can't reach this already.`
-      : parent !== "out" ? "The folder above it is in the box, so the agent sees its name. Hide it instead (the agent sees an empty place)."
-        : null;
-  return h("div", {},
-    h("button", {
-      class: `out-choice ${look === "out" ? (own ? "chosen" : "inherited") : ""}`,
-      "aria-pressed": String(look === "out"),
-      disabled: !!why,
-      title: LOOK.out.words,
-      onclick: () => removeRule(entry.path),
-    }, h("span", { class: "chip st-out" }), LOOK.out.name),
-    why ? h("p", { class: "muted small" }, why) : null);
 }
 
 function wildcardsFor(path) {
@@ -724,13 +775,15 @@ function review() {
       h("h2", {}, "In plain words"),
       h("ul", { class: "plain" },
         h("li", {}, c.mode === "sealed"
-          ? "Sealed: only the paths below are in the box. Everything else, including anything new, stays out."
+          ? "Sealed: everything at the top of the project is hidden, except what is opened below."
           : "Open: the whole project is in the box, except what is hidden below."),
+        h("li", {}, "The agent sees the names of hidden files and folders, never what's inside them."),
+        S.data.new.length - S.visible.size > 0 ? h("li", {}, `${S.data.new.length - S.visible.size} item(s) added since the last run stay hidden until you decide.`) : null,
         c.paths.map((r) => h("li", {}, h("code", {}, r.pattern), `: ${plain(words[r.access])}.`)),
         h("li", {}, `It can reach ${preview ? preview.domains.length : "?"} website(s), over HTTPS only.`),
         h("li", {}, c.network.serverSideTools ? "Web search and fetch are allowed (outside your firewall)." : "Web search and fetch are blocked."),
         h("li", {}, c.secrets.env.length ? `Secrets passed in: ${c.secrets.env.join(", ")}.` : "No secrets are passed in."),
-        h("li", {}, "Git hooks and config, Claude and editor settings, .env and .envrc files are never writable in the box."))),
+        h("li", {}, "Git hooks and config, Claude and editor settings, .env and .envrc files are never writable in the box. CLAUDE.md and AGENTS.md only if you unlock them."))),
     preview && preview.notes.length ? h("div", { class: "card" }, h("h2", {}, "Notes"),
       h("ul", { class: "plain" }, preview.notes.map((n) => h("li", {}, n)))) : null,
     h("div", { class: "card soft" },
@@ -738,14 +791,16 @@ function review() {
       h("ul", { class: "plain" },
         h("li", {}, "Files ever committed stay in git history: run coopedup verify, which checks it."),
         h("li", {}, "The agent's own logs contain whatever it read."),
-        h("li", {}, "Code the agent writes runs when you run it outside the box: review changes first."))),
+        h("li", {}, "Code the agent writes runs when you run it outside the box: review changes first."),
+        h("li", {}, "Files you add while the box is running are visible to the agent at once. Add confidential files while it's stopped."))),
     h("div", { class: "card" },
       h("h2", {}, preview && preview.changed.length ? `Files that will change (${preview.changed.length})` : "Nothing to change"),
       preview && preview.changed.length ? h("ul", { class: "plain small" }, preview.changed.map((f) => h("li", {}, h("code", {}, f)))) : null,
       preview && preview.diff ? diffView(preview.diff) : null),
     h("div", { class: "row" },
       h("button", { onclick: () => { S.step = 1; render(); } }, "Back"),
-      h("button", { class: "primary", disabled: !!S.error || !preview, onclick: doSave }, "Save these files")));
+      h("button", { class: S.data.canStart ? null : "primary", disabled: !!S.error || !preview, onclick: doSave }, "Save these files"),
+      startButton()));
 }
 
 // The diff with added lines green and removed lines red (text only, no HTML)
@@ -756,8 +811,10 @@ function diffView(diff) {
 }
 
 async function doSave() {
-  const result = await api("/api/save", S.config);
+  const result = await api("/api/save", body());
   if (result.error) { S.error = result.error; render(); return; }
+  S.visible.clear();
+  S.data.new = result.new;
   S.saved = result.written;
   S.savedConfig = JSON.stringify(S.config);
   S.notice = null;
@@ -942,7 +999,7 @@ let stopped = false;
 let closeAsked = false;
 
 const UNSAVED = "Your choices aren't saved yet. Click “Close without saving” to stop anyway, or go to Review & save.";
-const unsaved = () => !!S.config && JSON.stringify(S.config) !== S.savedConfig;
+const unsaved = () => !!S.config && (JSON.stringify(S.config) !== S.savedConfig || S.visible.size > 0);
 function closeArmed() { // called by render; drops the question once nothing is unsaved
   if (closeAsked && !unsaved()) {
     closeAsked = false;
@@ -987,11 +1044,23 @@ function watchServer() {
     try {
       const response = await fetch("/api/ping", { headers: { "X-Coopedup-Token": TOKEN } });
       misses = response.ok ? 0 : misses + 1;
+      const answer = response.ok ? await response.json() : {};
+      if (answer.live && S.data && !S.data.live) goLive(answer.live);
     } catch {
       misses += 1;
     }
     if (misses >= 2) showClosed(); // Ctrl+C in the terminal, or the computer slept
   }, 2000);
+}
+
+// `coopedup run` started the agent: this page becomes its live view
+function goLive(session) {
+  S.data.live = session;
+  S.data.canStart = false;
+  S.notice = null;
+  S.step = 4;
+  openSession(session);
+  render();
 }
 
 // ---------- start ----------

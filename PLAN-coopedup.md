@@ -32,7 +32,7 @@ The user experience:
    - a **cloud** above the box, with the internet domains
    - **key icons** for secrets (environment variables, key files)
 
-   The box starts **sealed**. The user clicks items to open **holes**
+   The user picks **open** or **sealed** mode and clicks items to open **holes**
    (folder/file access) or **lines** (network access). Every choice is
    explained in plain words. Saving writes one config file plus the generated
    sandbox files into the repo.
@@ -202,15 +202,26 @@ Changes from the first draft, approved by the user on 2026-11-25:
   value (`NAME=...`).
 
 - `mode`:
-  - `"sealed"` (default for new users): only listed items are visible. Each
-    one is bind-mounted separately under `/workspace`, and anything new in the
-    project stays invisible automatically.
-  - `"open"`: the whole project is mounted and only `hidden` items are masked.
-    This is the reference template's way.
+  Since Phase 5b both modes bind the whole project read & write at
+  `/workspace` and mount the rules on top; there is no "out of the box"
+  state any more (only a link to outside the project leads nowhere). The
+  agent sees the names of hidden items, never their contents, and the GUI
+  says so.
+  - `"sealed"` (default for a fresh config): every top-level item without a
+    rule is hidden. The parent of an opened subfolder is hidden too, so
+    only the opened part shows inside it.
+  - `"open"`: anything without a rule is read & write. This is the
+    reference template's way.
 
-  The GUI asks which one at the start and explains the trade-off. In sealed
-  mode, new top-level files the agent creates are lost on stop, and the GUI
-  must say so.
+  **New items (Phase 5b).** coopedup keeps the list of paths the user has
+  seen in its state folder (`known.py`, names only). An item added outside
+  a box run is hidden at the next start, unless a rule names that exact
+  path; `coopedup run` lists it and opens the page to decide (make it
+  visible, or give it a rule). Files the agent makes become known at the
+  end of the run. In sealed mode the top level is hidden anyway, so only
+  deeper items count. Limit, said in the GUI and README: files added
+  **while** the box runs are visible at once (the user and the agent share
+  one uid, so coopedup can't tell who made them).
 - `access`:
   - `hidden`: empty tmpfs, or `/dev/null` for a file
   - `read-only`: bind mount with `:ro`
@@ -252,11 +263,13 @@ Changes from the first draft, approved by the user on 2026-11-25:
     the image.
   - `docker run` uses `--cap-drop ALL --cap-add NET_ADMIN --cap-add NET_RAW
     --cap-add NET_BIND_SERVICE --cap-add SETUID --cap-add SETGID --cap-add
-    SETPCAP` and `--security-opt no-new-privileges`. (As built: NET_RAW as in
+    SETPCAP --cap-add KILL` and `--security-opt no-new-privileges`. (As built: NET_RAW as in
     the reference firewall; NET_BIND_SERVICE so the monitor can be the box's
     DNS server on port 53 (Phase 5); SETPCAP because emptying the bounding
-    set needs it, prctl(2) PR_CAPBSET_DROP. Only root has them, before the
-    drop.) Check that the agent process ends
+    set needs it, prctl(2) PR_CAPBSET_DROP; KILL (Phase 5b fix) because
+    tini, as root, forwards signals such as a terminal resize to the agent's
+    uid 1000 process, which kill(2) allows only with it. Only root has them,
+    before the drop.) Check that the agent process ends
     up with **zero** capabilities (`grep Cap /proc/<pid>/status`); add this to
     `verify`.
 - Never mount the Docker socket. Never use `--privileged`.
@@ -473,12 +486,24 @@ Turn each rule into a test where possible.
       - editor and shell auto-run: `.vscode/`, `.idea/`, `.devcontainer/`,
         `.envrc`, `.env*` loaded by tools.
       - the sandbox itself: `.coopedup/`.
+      - **The one exception (Phase 5b, approved by the user):** the
+        instruction files `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md`
+        only persuade an agent; they don't run anything by themselves. The
+        user may unlock one with a `read-write` rule on **that exact path**
+        (a parent folder's rule or the open-mode default never unlocks it,
+        and one inside another protected folder, like `.claude/CLAUDE.md`,
+        never unlocks). The page warns that any agent run in the folder
+        outside the box will follow what the agent wrote, and after each
+        run coopedup prints a diff of what changed in them. Everything
+        else in the list stays locked with no way to unlock it.
       - **Check before coding:** confirm each entry against the current
         docs of git, Claude Code, VS Code and direnv. Add anything else they
         auto-run, and quote the doc in a code comment.
     - **b. Tripwire after every run.** Before start and after stop, the host
       side of `run` records the protected files and their SHA-256 hashes. It
-      reads only these files and never logs their contents. On stop it also
+      reads only these files and never logs their contents (unlocked
+      instruction files are the exception: their text is kept in memory to
+      print the diff from rule 12a). On stop it also
       scans the writable areas for **new** protected names anywhere (e.g.
       `src/lib/.git/hooks/`, a nested `.envrc` or `.vscode/`) and for new
       symlinks pointing outside the project. Any change or new item is
@@ -498,7 +523,7 @@ Turn each rule into a test where possible.
 
 1. **Welcome.** Picks the project folder (the current one by default), runs
    the same checks as `coopedup doctor` (with the exact fix command for each
-   problem) and asks sealed or open mode, explaining the difference with a
+   problem) and asks open or sealed mode, explaining the difference with a
    small drawing.
 2. **Main picture.** Box + agent icon + file icons around it + cloud + keys.
    - **Folders can be expanded** (drill-down), because secrets are often
@@ -656,6 +681,18 @@ Each phase ends with passing tests and a short demo for the user.
   - an integration test that runs scripted commands in shell mode
     (`cat src/x`, `ls results`, `curl example.com`, a Python subprocess
     reading a file) and checks that the expected observed events appear
+
+### Phase 5b: One box model, and new items wait for a decision
+- Both modes mount the whole project; sealed hides every top-level item
+  without a rule. The "out of the box" state is gone.
+- Instruction files (`CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`) can be
+  unlocked with a rule on the exact path (rule 12a's exception); the
+  tripwire prints a diff of what changed in them.
+- New items: hidden until decided; `coopedup run` lists them, opens the
+  page and waits for "Save and start the agent" (or `start` typed in the
+  terminal); the same page then becomes the live view.
+- Not done yet: the instruction-file diff on the live page (it's printed in
+  the terminal only).
 
 ### Phase 6: Codex
 - Agent profile: required domains, config location, login volume, how to

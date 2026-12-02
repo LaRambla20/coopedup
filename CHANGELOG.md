@@ -1,5 +1,33 @@
 # Changelog
 
+## Phase 5b: one box model, and new items wait for a decision
+
+- Both modes now mount the whole project at `/workspace`. Sealed hides every
+  top-level item without a rule; open leaves it read & write. The "out of
+  the box" state is gone: the agent sees the names of hidden items, never
+  their contents. Files the agent creates at the top level are kept.
+- `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md` can be unlocked with a
+  read & write rule on that exact path (never through a parent folder's
+  rule, the open-mode default, a link, or inside `.claude/`). After each
+  run, coopedup prints what the agent changed in them. Rule 12a in the plan
+  says so.
+- New items: coopedup remembers what you've seen (`known.py`, in its state
+  folder, names only). Anything added outside a box run is hidden at the
+  next start until you decide; more than 300 new items refuse to start.
+  `coopedup run` lists them, opens the page with "New" tags, and waits for
+  **Save and start the agent** (or `start` typed in the terminal); the same
+  page then turns into the live view. Files the agent made become known
+  after the run.
+- The page: no more "Out of the box" button; new wording for the modes;
+  a hint to make `CLAUDE.md` read only in sealed mode; a red warning when an
+  instruction file is unlocked; two more known limits.
+- Fix (since Phase 5): the box could stop at once with "[FATAL tini]
+  Operation not permitted" when the terminal sent a resize. Root in the box
+  now keeps `KILL`, so tini can pass signals to the agent; the agent still
+  has zero capabilities.
+- `verify`: the sealed-only checks are gone; a hidden file now checks that
+  writes go nowhere (`/dev/null` takes writes even when mounted read-only).
+
 ## Phase 5: live view
 
 - `coopedup monitor` (in the box, as root, standard library only): inotify

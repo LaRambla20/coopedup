@@ -66,6 +66,11 @@ PROTECTED: tuple[tuple[str, str], ...] = (
     ("**/.env.*", "tools load it into your environment"),
     (".coopedup", "the box's own settings"),
 )
+# Instruction files: they only persuade an agent, they don't run anything by
+# themselves, so the user may unlock them with a read-write rule on that exact
+# path (PLAN 4, rule 12a). Never inside another protected folder (.claude/).
+# File names from https://code.claude.com/docs/en/memory (checked 2026-12-02).
+UNLOCKABLE = ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md")
 # A .git FILE (worktree or submodule) points git at another directory. A
 # .git folder is fine: only the parts listed above are protected.
 PROTECTED_IF_FILE = ("**/.git",)
@@ -87,6 +92,7 @@ class Plan:
     mounts: tuple[Mount, ...]  # parents before children
     notes: tuple[str, ...]
     protected: tuple[str, ...] = ()  # protected paths visible (read-only) in the box
+    unlocked: tuple[str, ...] = ()  # instruction files the user made writable
     # For each path passed as `explain`: (path, access or None, deciding rule)
     explained: tuple[tuple[str, str | None, str | None], ...] = ()
 
@@ -196,11 +202,18 @@ def expand(root: Path, pattern: str) -> list[str]:
     return sorted(found)
 
 
-def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
+def build_plan(
+    root: Path,
+    config: Config,
+    explain: Sequence[str] = (),
+    new: Sequence[str] = (),
+) -> Plan:
     """Turn the config into the list of mounts for this run. Fails closed.
 
     ``explain``: paths to report on (for the GUI), with the same logic as the
     mounts, so the page never has to re-implement it.
+    ``new``: items added since the user last looked (known.py). Each one is
+    hidden, unless a rule matches that exact path. Links stay links.
     """
     root = root.resolve()
     notes: list[str] = []
@@ -215,15 +228,18 @@ def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
         for rel in found:
             matches.setdefault(rel, []).append(rule)
 
-    base = "read-write" if config.mode == "open" else None  # None: not in the box
+    # Both modes bind the whole project read & write at /workspace. What
+    # differs is a path no rule covers: open leaves it read & write, sealed
+    # hides it (so every top-level item without a rule is hidden).
+    default = "read-write" if config.mode == "open" else "hidden"
 
     @functools.cache  # the GUI asks about every path, some of them twice
     def winner(rel: str) -> PathRule | None:
         return winning_rule(rel, matches)
 
-    def rule_access(rel: str) -> str | None:
+    def rule_access(rel: str) -> str:
         rule = winner(rel)
-        return rule.access if rule else base
+        return rule.access if rule else default
 
     # A hidden link that points inside the project still leads to its target
     # in the box, so the real target is hidden too (as in the reference).
@@ -232,6 +248,11 @@ def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
         for rel in matches
         if (root / rel).is_symlink() and rule_access(rel) == "hidden"
         if (target := _target_inside(root, root / rel))
+    }
+
+    # Not decided yet: hidden, like a hidden rule that beats every other.
+    forced_hidden |= {
+        rel for rel in new if rel not in matches and not os.path.islink(root / rel)
     }
 
     # Rule 12a. A protected link inside the project protects its target too.
@@ -247,23 +268,42 @@ def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
         parts = rel.split("/")
         return any("/".join(parts[:d]) in paths for d in range(1, len(parts) + 1))
 
+    def unlocked(rel: str) -> bool:
+        """An instruction file with its own read-write rule (rule 12a)."""
+        rule = winner(rel)
+        return (
+            rel.rpartition("/")[2] in UNLOCKABLE
+            and rule is not None
+            and rule.access == "read-write"
+            and rule in matches.get(rel, ())  # the rule is on this exact path
+            and not os.path.islink(os.path.join(root, rel))
+            and not under(rel.rpartition("/")[0], protected)
+        )
+
     @functools.cache  # asked for parents again and again
-    def access(rel: str) -> str | None:
+    def access(rel: str) -> str:
         if not rel:
-            return base
+            return "read-write"  # the project itself, at /workspace
         if under(rel, forced_hidden):
             return "hidden"
         result = rule_access(rel)
-        if result == "read-write" and under(rel, protected):
+        if result == "read-write" and under(rel, protected) and not unlocked(rel):
             return "read-only"  # never writable, whatever the config says
         return result
 
     for rel in sorted(protected & matches.keys()):
-        if rule_access(rel) == "read-write":
+        if unlocked(rel):
+            notes.append(
+                f"{rel} is unlocked: the agent can change it, and every change "
+                "is shown after the run"
+            )
+        elif rule_access(rel) == "read-write":
             notes.append(f"{rel} is protected: read-only in the box (rule 12)")
 
     mounts: list[Mount] = []
     nodes = matches.keys() | forced_hidden | protected
+    if config.mode == "sealed":  # each top-level item gets its own mount
+        nodes |= {e.name for e in _entries(root)}
     for rel in sorted(nodes, key=lambda r: (r.count("/"), r)):
         path = root / rel
         here = access(rel)
@@ -272,10 +312,8 @@ def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
                 notes.extend(_link(root, rel, path, here, explicit=True))
             continue
         parent = access(rel.rpartition("/")[0])
-        if here == parent or (here == "hidden" and parent is None):
-            continue  # nothing changes here, or already not in the box
-        if here is None:  # only the base can be None, and it never differs
-            raise PlanError(f"internal error: no access for {rel}")
+        if here == parent:
+            continue  # nothing changes here
         is_dir = path.is_dir()
         if here == "scratch" and not is_dir:
             raise PlanError(f"{rel} is a file: 'scratch' works only on folders")
@@ -290,17 +328,13 @@ def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
 
     @functools.cache  # a hidden path asks about its parents: answer each once
     def shown(rel: str) -> str | None:
-        """What the box shows. A link that leads outside leads nowhere, and
-        something hidden inside a place that is out of the box is out too."""
+        """What the box shows. A link that leads outside leads nowhere."""
         # os.path: one stat, no Path object (it runs for every explained path)
         if os.path.islink(os.path.join(root, rel)) and not (
             (root / rel).resolve().is_relative_to(root)
         ):
             return None
-        here = access(rel)
-        if here == "hidden" and rel and shown(rel.rpartition("/")[0]) is None:
-            return None
-        return here
+        return access(rel)
 
     explained = tuple(
         (
@@ -310,7 +344,13 @@ def build_plan(root: Path, config: Config, explain: Sequence[str] = ()) -> Plan:
         )
         for rel in explain
     )
-    return Plan(tuple(mounts), tuple(notes), visible_protected, explained)
+    return Plan(
+        tuple(mounts),
+        tuple(notes),
+        visible_protected,
+        unlocked=tuple(sorted(r for r in protected & matches.keys() if unlocked(r))),
+        explained=explained,
+    )
 
 
 def _entries(directory: Path) -> list[os.DirEntry[str]]:

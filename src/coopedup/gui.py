@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from coopedup import known
 from coopedup.assets import read_asset, read_bytes
 from coopedup.config import (
     CONFIG_PATH,
@@ -86,13 +87,25 @@ SECURITY_HEADERS = {
 
 
 class GuiServer(ThreadingHTTPServer):
-    def __init__(self, project: Path, live: Path | None = None) -> None:
+    def __init__(
+        self,
+        project: Path,
+        live: Path | None = None,
+        start: threading.Event | None = None,
+    ) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
         self.project = project.resolve()
         self.token = secrets.token_urlsafe(32)
         self.paths: list[str] = []  # from the last scan, for previews
         self.live = live  # the session `coopedup run` is recording, if any
         self.state = state_dir(self.project)
+        self.new: list[str] = []  # added since the last run, not decided yet
+        # Set by the page's "Save and start": `coopedup run` is waiting on it.
+        self.start_event = start
+
+    def go_live(self, session: Path) -> None:
+        """The agent started: the page switches to the live view."""
+        self.live = session
 
     @property
     def port(self) -> int:
@@ -183,7 +196,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._answer(state, None)
         elif path == "/api/ping":  # the page checks we're still running
             if self._guard(token=True):
-                self._json({"ok": True})
+                live = self.server.live
+                self._json({"ok": True, "live": live.name if live else None})
         elif path == "/api/sessions":
             if self._guard(token=True):
                 self._json({"sessions": list_sessions(self.server.state)})
@@ -213,6 +227,7 @@ class Handler(BaseHTTPRequestHandler):
         actions: dict[str, Callable[[GuiServer, object], Any]] = {
             "/api/preview": preview,
             "/api/save": save,
+            "/api/start": start,
             "/api/expand": count,
             "/api/close": close,
         }
@@ -251,6 +266,7 @@ def state(server: GuiServer, _body: object = None) -> dict[str, Any]:
             config_error = str(e)
     entries = scan(project)
     server.paths = [e.path for e in entries]
+    server.new = _new_items(server, config)
     return {
         "project": str(project),
         "configExists": config_file.exists(),
@@ -262,14 +278,22 @@ def state(server: GuiServer, _body: object = None) -> dict[str, Any]:
         "groups": DOMAIN_GROUPS,
         "accessWords": ACCESS_WORDS,
         "live": server.live.name if server.live else None,
+        "new": server.new,
+        "canStart": server.start_event is not None and server.live is None,
         "sessions": list_sessions(server.state),
     }
 
 
 def preview(server: GuiServer, body: object) -> dict[str, Any]:
     """What a config would do, without writing anything."""
-    config = parse_config(body)
-    plan = build_plan(server.project, config, explain=server.paths)
+    config_body, visible = _unpack(server, body)
+    config = parse_config(config_body)
+    plan = build_plan(
+        server.project,
+        config,
+        explain=server.paths,
+        new=[n for n in server.new if n not in visible],
+    )
     files = project_files(server.project, config)
     diffs, changed = [], []
     for rel, new in files.items():
@@ -301,8 +325,10 @@ def preview(server: GuiServer, body: object) -> dict[str, Any]:
 
 
 def save(server: GuiServer, body: object) -> dict[str, Any]:
-    """Write the config and the generated files (the page showed the diff)."""
-    config = parse_config(body)
+    """Write the config and the generated files (the page showed the diff).
+    New items the user decided on become known."""
+    config_body, visible = _unpack(server, body)
+    config = parse_config(config_body)
     build_plan(server.project, config)  # fail closed before writing anything
     written = []
     for rel, new in project_files(server.project, config).items():
@@ -312,7 +338,63 @@ def save(server: GuiServer, body: object) -> dict[str, Any]:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(new, encoding="utf-8")
             written.append(rel)
-    return {"written": written}
+    _remember(server, config, visible)
+    return {"written": written, "new": server.new}
+
+
+def start(server: GuiServer, body: object) -> dict[str, Any]:
+    """The page's "Save and start the agent": save, then `coopedup run` goes on."""
+    if server.start_event is None or server.live is not None:
+        raise ConfigError("this page wasn't opened by 'coopedup run'")
+    result = save(server, body)
+    server.start_event.set()
+    return result
+
+
+def _unpack(server: GuiServer, body: object) -> tuple[object, list[str]]:
+    """The page sends {config, visible}: the config, and the new items the
+    user made visible. A bare config means none (the CLI tests send that)."""
+    if not (isinstance(body, dict) and "config" in body):
+        return body, []
+    visible = body.get("visible", [])
+    if not isinstance(visible, list) or not all(v in server.new for v in visible):
+        raise ConfigError("visible: only items listed as new can be made visible")
+    return body["config"], visible
+
+
+def _new_items(server: GuiServer, config: Config) -> list[str]:
+    """Items added since the last run (known.py), for the "New" tags."""
+    seen = known.load(server.state)
+    if seen is None:
+        return []  # no run yet: the first run takes everything as seen
+    try:
+        plan = build_plan(server.project, config)
+    except PlanError:
+        return []  # the page shows that error; nothing to hide without a plan
+    return known.new_items(seen, known.listing(server.project, plan), config.mode)
+
+
+def _remember(server: GuiServer, config: Config, visible: list[str]) -> None:
+    """Made visible, or named by a rule: decided, so known from now on, with
+    everything inside. The rest stays new (and hidden)."""
+    seen = known.load(server.state)
+    if seen is None or not server.new:
+        return
+    undecided = [
+        n
+        for n in server.new
+        if n not in visible and not any(match(r.pattern, n) for r in config.paths)
+    ]
+    decided = set(server.new) - set(undecided)
+    plan = build_plan(server.project, config, new=undecided)
+    for rel in known.listing(server.project, plan):
+        top = rel
+        while top not in decided and "/" in top:
+            top = top.rpartition("/")[0]
+        if top in decided:
+            seen.add(rel)
+    known.save(server.state, seen)
+    server.new = undecided
 
 
 def count(server: GuiServer, body: object) -> dict[str, Any]:

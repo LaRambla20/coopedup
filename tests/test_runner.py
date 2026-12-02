@@ -63,10 +63,17 @@ class DockerArgsTest(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, joined)
 
+    def test_root_can_forward_signals_to_the_agent(self) -> None:
+        # tini (--init) runs as root and signals the uid 1000 agent: kill(2)
+        # needs CAP_KILL for that, or tini stops the box on a terminal resize.
+        joined = " ".join(args_for(Config()))
+        self.assertIn("--init", joined)
+        self.assertIn("--cap-add KILL", joined)
+
     def test_sealed_mounts(self) -> None:
         joined = " ".join(args_for(Config(mode="sealed")))
-        self.assertIn("--tmpfs /workspace:uid=1000", joined)
-        self.assertNotIn(f"source={PROJECT},target=/workspace ", joined + " ")
+        self.assertNotIn("--tmpfs /workspace:", joined)
+        self.assertIn(f"type=bind,source={PROJECT},target=/workspace ", joined)
         self.assertIn(
             f"type=bind,source={PROJECT}/docs,target=/workspace/docs,readonly", joined
         )

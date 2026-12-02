@@ -57,6 +57,10 @@ page only carry decisions out or display them.
   table (rule 12a: paths that could make something run on the host, always
   read-only in the box). The same table drives `tripwire.py`. `explain=`
   lets the GUI show per-path state without re-implementing the logic.
+- `known.py`: the list of paths the user has seen (state folder, JSON,
+  names only). `runner.prepare()` hides items added since (`build_plan(new=)`);
+  `run()` waits for the page's "Save and start" when there are some, and
+  saves the list after each run.
 - `scanner.py`: the project tree for `scan` and the page (kind, size, link
   target, git-ignored, warnings); never reads contents (rule 7).
   `doctor.py`: host checks with the fix for each. `cli.py`: the commands.

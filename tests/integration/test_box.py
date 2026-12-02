@@ -190,14 +190,17 @@ check coopedup-read-only   sh -c '! touch .coopedup/x'
             ),
         )
         checks = r"""
-check only-listed-paths    sh -c '[ "$(ls -A /workspace | tr "\n" " ")" = "docs src " ]'
+check names-are-visible    sh -c '[ -d trials ] && [ -d results ] && [ -e .env ]'
+check hidden-is-empty      sh -c '[ -z "$(ls -A trials)" ] && [ ! -s .env ]'
+check hidden-cant-write    sh -c '! touch trials/x'
 check src-writable         sh -c 'touch src/x && rm src/x'
 check docs-read-only       sh -c '! touch docs/x'
 check new-top-level-file   touch /workspace/new-file
 """
         result = box(root, checks)
-        self.assert_checks(result, 18 + 4)
-        self.assertFalse((root / "new-file").exists(), "a sealed file reached the host")
+        self.assert_checks(result, 18 + 6)
+        # The whole project is in the box: new top-level files are kept.
+        self.assertTrue((root / "new-file").exists(), "new top-level file was lost")
 
 
 if __name__ == "__main__":

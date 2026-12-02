@@ -87,14 +87,15 @@ def list_sessions(state: Path) -> list[dict[str, Any]]:
 
 def access_at(path: str, mounts: list[list[str]], project_mode: str) -> str | None:
     """What the box gives `path`: the nearest planned mount at or above it,
-    else the mode's default (open: read-write; sealed: not in the box)."""
+    else read & write (the project's own mount, in both modes). In sealed
+    mode that's only a top-level item that appeared after the start."""
     best, best_len = None, -1
     for mount, access in mounts:
         if (path == mount or path.startswith(mount + "/")) and len(mount) > best_len:
             best, best_len = access, len(mount)
     if best is not None:
         return best
-    return "read-write" if project_mode == "open" else None
+    return "read-write"
 
 
 def clean(line: str, meta: dict[str, Any]) -> dict[str, Any] | None:

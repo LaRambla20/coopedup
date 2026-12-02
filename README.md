@@ -59,8 +59,10 @@ Run these in your project's folder.
    ```
    coopedup gui
    ```
-   Pick **sealed** (only what you open is in the box; recommended) or
-   **open** (everything except what you hide). Click files and folders to
+   Pick **open** (the agent can use the whole project, except what you
+   hide) or **sealed** (everything at the top starts hidden; you open up
+   what the agent needs). Either way the agent sees the names of hidden
+   files and folders, never their contents. Click files and folders to
    make them hidden, read only, read & write or scratch, choose extra
    websites, then **Review & save**. You see every change before it's
    written. coopedup only writes `.coopedup/`, `.claude/settings.json` and
@@ -104,11 +106,12 @@ run `coopedup generate`, so the box always matches what you chose.
 
 The setup page (`coopedup gui`), on an example ML project.
 
-**Your box.** Files and folders sit around the box: inside its wall when the
-agent can use them, outside when it can't. Each look means one thing (read
-only, read & write, scratch, hidden, out of the box), and the key below the
-picture explains them. 🔒 marks files that are never writable, so the agent
-can't plant anything that runs on your computer later.
+**Your box.** The agent sits in a window with the project's top-level files
+and folders: what it can use is inside, what it can't is in the grey "out of
+reach" panel below. Each look means one thing (read only, read & write,
+scratch, hidden, a link that leads nowhere), and the key below the picture
+explains them. 🔒 marks files that are never writable, so the agent can't
+plant anything that runs on your computer later.
 
 ![The box, its files and the websites the agent may reach](docs/images/box-overview.jpg)
 
@@ -118,10 +121,16 @@ many folders it matches, so new trials are covered automatically.
 
 ![Hiding every trial's third-party messages with one pattern](docs/images/choose-a-rule.jpg)
 
+**New since the last run.** Files and folders you added outside the box are
+hidden from the agent until you decide: make them visible, or give them a
+rule. `coopedup run` opens this page for you when there are some.
+
+![A folder added since the last run, hidden until you decide](docs/images/new-items.jpg)
+
 **Review & save.** A summary in plain words, the known limits, and the exact
 change to every file before anything is written.
 
-![The plain-words summary and the diff before saving](docs/images/review-and-save.jpg)
+![The plain-words summary before saving](docs/images/review-and-save.png)
 
 ## What works now
 
@@ -131,10 +140,17 @@ change to every file before anything is written.
   writes the sandbox files from it. `--dry-run` only shows the diff.
 - `coopedup doctor`: checks your setup and prints the fix for each problem.
 - `coopedup run`: starts the agent in the box (`run -- -c` continues the
-  last session). `coopedup run --shell`: a plain shell in the box, no agent.
+  last session). Files and folders you added since the last run are hidden
+  in the box until you decide: `run` lists them and opens the page, where
+  you make them visible or give them a rule, then click **Save and start
+  the agent** (or type `start` in the terminal to keep them hidden). `coopedup run --shell`: a plain shell in the box, no agent.
   `coopedup exec -- <cmd>`: one command in the box.
 - After every run, coopedup lists anything the agent changed that could run
   on your computer later (git hooks, editor tasks, Claude files).
+- `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md` are read only in the box,
+  unless you choose read & write for that exact file (so the agent can run
+  `/init`, say). Then coopedup prints what the agent changed in them after
+  every run.
 - `coopedup verify`: proves the box hides what it should, with a ✅/❌ per
   check. Asks before writing its test files, and always removes them.
 - `coopedup gui`: the setup page in your browser. Click files and folders

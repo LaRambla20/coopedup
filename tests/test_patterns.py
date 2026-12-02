@@ -144,22 +144,29 @@ class PlanTest(unittest.TestCase):
         )
         self.assertTrue(any("outside the project" in n for n in notes))
 
-    def test_sealed_mode_mounts_only_listed_paths(self) -> None:
+    def test_sealed_mode_hides_top_level_items_without_a_rule(self) -> None:
         mounts, _ = self.plan(
             "sealed",
-            ("src", "read-write"),
+            ("src", "read-write"),  # same as the project's own mount: no mount
             ("docs", "read-only"),
             ("results", "scratch"),
-            ("trials/*/third_party/msgs", "hidden"),  # not in the box anyway
+            ("trials/*/third_party/msgs", "hidden"),  # inside hidden trials
         )
+        # data is a link to outside: it stays a link, leading nowhere.
         self.assertEqual(
             mounts,
             [
+                Mount(".env", "hidden", False),
                 Mount("docs", "read-only", True),
                 Mount("results", "scratch", True),
-                Mount("src", "read-write", True),
+                Mount("trials", "hidden", True),
             ],
         )
+
+    def test_sealed_parent_of_an_opened_path_is_hidden(self) -> None:
+        mounts, _ = self.plan("sealed", ("src/sub", "read-write"))
+        self.assertIn(Mount("src", "hidden", True), mounts)
+        self.assertIn(Mount("src/sub", "read-write", True), mounts)
 
     def test_nested_rules_mount_parent_then_child(self) -> None:
         mounts, _ = self.plan(
@@ -169,10 +176,17 @@ class PlanTest(unittest.TestCase):
             ("**/.env", "hidden"),
         )
         self.assertEqual(
-            mounts, [Mount("src", "read-write", True), Mount("src/sub", "hidden", True)]
+            mounts,
+            [
+                Mount(".env", "hidden", False),
+                Mount("docs", "hidden", True),
+                Mount("results", "hidden", True),
+                Mount("trials", "hidden", True),
+                Mount("src/sub", "hidden", True),
+            ],
         )
 
-    def test_hidden_inside_out_of_the_box_is_shown_as_out(self) -> None:
+    def test_sealed_explains_hidden_never_out(self) -> None:
         msgs = "trials/t1/third_party/msgs"
         config = Config(
             mode="sealed", paths=rules(("src", "read-write"), (msgs, "hidden"))
@@ -180,10 +194,13 @@ class PlanTest(unittest.TestCase):
         explained = dict(
             (rel, acc)
             for rel, acc, _ in build_plan(
-                self.root, config, explain=[msgs, "src"]
+                self.root, config, explain=[msgs, "src", "trials", "data"]
             ).explained
         )
-        self.assertEqual(explained, {msgs: None, "src": "read-write"})
+        self.assertEqual(
+            explained,
+            {msgs: "hidden", "src": "read-write", "trials": "hidden", "data": None},
+        )
 
     def test_hidden_file_in_open_mode(self) -> None:
         mounts, _ = self.plan("open", ("**/.env", "hidden"))
@@ -305,7 +322,7 @@ class ProtectedTest(unittest.TestCase):
                         for d in range(len(parts), 0, -1)
                         if "/".join(parts[:d]) in by_path
                     ),
-                    "read-write" if mode == "open" else None,
+                    "read-write",  # the project's own mount, in both modes
                 )
                 with self.subTest(mode=mode, rules=pairs, path=rel):
                     self.assertNotEqual(decided, "read-write")
@@ -317,9 +334,53 @@ class ProtectedTest(unittest.TestCase):
             ".claude is protected: read-only in the box (rule 12)", plan.notes
         )
 
+    def test_instruction_file_unlocks_with_its_own_rule(self) -> None:
+        (self.root / "CLAUDE.md").write_text("x\n")
+        for mode in ("open", "sealed"):
+            plan = build_plan(
+                self.root, Config(mode=mode, paths=rules(("CLAUDE.md", "read-write")))
+            )
+            with self.subTest(mode=mode):
+                self.assertEqual(plan.unlocked, ("CLAUDE.md",))
+                self.assertNotIn("CLAUDE.md", plan.protected)
+                self.assertFalse(any(m.path == "CLAUDE.md" for m in plan.mounts))
+                self.assertTrue(any("CLAUDE.md is unlocked" in n for n in plan.notes))
+
+    def test_instruction_file_stays_locked_without_its_own_rule(self) -> None:
+        (self.root / "CLAUDE.md").write_text("x\n")
+        for pairs in ((), (("src", "read-write"),), (("src/sub", "read-write"),)):
+            plan = build_plan(self.root, Config(mode="open", paths=rules(*pairs)))
+            with self.subTest(rules=pairs):
+                self.assertEqual(plan.unlocked, ())
+                self.assertIn(Mount("CLAUDE.md", "read-only", False), plan.mounts)
+                self.assertIn(
+                    Mount("src/sub/CLAUDE.md", "read-only", False), plan.mounts
+                )
+
+    def test_only_instruction_files_unlock(self) -> None:
+        (self.root / ".claude/CLAUDE.md").write_text("x\n")
+        pairs = (
+            (".claude/CLAUDE.md", "read-write"),  # inside .claude: never
+            (".claude/settings.json", "read-write"),
+            (".env", "read-write"),
+            (".git/config", "read-write"),
+        )
+        config = Config(mode="open", paths=rules(*pairs))
+        plan = build_plan(self.root, config, explain=[r for r, _ in pairs])
+        self.assertEqual(plan.unlocked, ())
+        for rel, access, _ in plan.explained:
+            with self.subTest(path=rel):
+                self.assertEqual(access, "read-only")
+
+    def test_instruction_link_never_unlocks(self) -> None:
+        (self.root / "AGENTS.md").symlink_to("src/sub/CLAUDE.md")
+        with self.assertRaisesRegex(PlanError, "Put the rule on the real path"):
+            build_plan(self.root, Config(paths=rules(("AGENTS.md", "read-write"))))
+
     def test_git_folder_stays_writable_except_protected_parts(self) -> None:
         plan = build_plan(self.root, Config(paths=rules((".git", "read-write"))))
-        self.assertIn(Mount(".git", "read-write", True), plan.mounts)
+        # .git needs no mount of its own: the project's mount is read & write
+        self.assertFalse(any(m.path == ".git" for m in plan.mounts))
         self.assertIn(Mount(".git/hooks", "read-only", True), plan.mounts)
 
     def test_match_agrees_with_expand(self) -> None:

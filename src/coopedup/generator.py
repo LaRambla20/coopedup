@@ -198,15 +198,18 @@ def readme(config: Config) -> str:
             "## What the agent can see",
             "",
             (
-                "Mode **sealed**: only the paths below are in the box. Anything else "
-                "in the project, including new files, stays out. Files the agent "
-                "creates outside these paths are lost when the box stops."
+                "Mode **sealed**: everything at the top of the project is hidden, "
+                "except what is opened below."
                 if sealed
                 else "Mode **open**: the whole project is in the box, except what is "
                 "hidden below."
             ),
             "",
             *paths,
+            "",
+            "The agent sees the names of hidden files and folders, never what's "
+            "inside them. Files and folders you add outside the box are hidden "
+            "until you decide on them in `coopedup gui`.",
             "",
             "When rules overlap: the rule for the deepest path wins; at the same "
             "depth, the one with fewer wildcards wins; if still tied, the most "
@@ -239,6 +242,8 @@ def readme(config: Config) -> str:
             "- Connections made to an IP address directly, without a DNS lookup, "
             "are blocked by the firewall but not shown in the live view.",
             "- Review the agent's changes before running them outside the box.",
+            "- Files you add while the box is running are visible to the agent at "
+            "once. Add confidential files while it's stopped.",
             "",
         ]
     )

@@ -3,11 +3,14 @@
 Before the box starts and after it stops, record every protected path (the
 table in patterns.py) with a hash of each file inside it, and every symlink
 that points outside the project. Only protected files are read, only to hash
-them; their contents are never logged.
+them; their contents are never logged. The exception: instruction files the
+user unlocked (CLAUDE.md...) are kept in memory during the run, so the user
+sees exactly what the agent wrote in them.
 """
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import os
 from pathlib import Path
@@ -68,6 +71,42 @@ def report(lines: list[str]) -> str:
     return (
         f"{red}coopedup: these could run on your computer later. "
         f"Look before you open or commit them:{reset}\n{body}\n"
+    )
+
+
+def read_texts(root: Path, rels: tuple[str, ...]) -> dict[str, str | None]:
+    """The current text of each file; None when it's missing or unreadable."""
+    texts: dict[str, str | None] = {}
+    for rel in rels:
+        try:
+            texts[rel] = (root / rel).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            texts[rel] = None
+    return texts
+
+
+def text_diff(before: dict[str, str | None], after: dict[str, str | None]) -> str:
+    """What the agent changed in the unlocked instruction files, as a diff."""
+    parts = []
+    for rel in sorted(before):
+        old, new = before[rel], after.get(rel)
+        if old == new:
+            continue
+        parts.append(
+            "".join(
+                difflib.unified_diff(
+                    (old or "").splitlines(keepends=True),
+                    (new or "").splitlines(keepends=True),
+                    fromfile=f"{rel} (before)" if old is not None else "/dev/null",
+                    tofile=f"{rel} (after)" if new is not None else "/dev/null",
+                )
+            )
+        )
+    if not parts:
+        return ""
+    return (
+        "coopedup: the agent changed files you unlocked. Any agent you run "
+        "here outside the box will follow them:\n" + "".join(parts)
     )
 
 

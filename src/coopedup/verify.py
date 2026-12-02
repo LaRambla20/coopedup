@@ -114,8 +114,6 @@ def canary_targets(project: Path, config: Config, plan: Plan) -> list[Path]:
             path = project / rel
             if path.is_symlink() and path.resolve().is_dir():
                 targets.append(path.resolve())
-    if config.mode == "sealed":  # everything unlisted is out of the box too
-        targets.append(project)
     return sorted(set(targets))
 
 
@@ -182,9 +180,15 @@ def box_script(config: Config, plan: Plan, probe: str | None) -> str:
         if m.access == "hidden":
             empty = f'[ -z "$(ls -A {p})" ]' if m.is_dir else f"[ ! -s {p} ]"
             lines.append(f"check {q('hidden: ' + m.path)} sh -c {q(empty)}")
-            lines.append(
-                _no_write(f"hidden, can't write: {m.path}", m.is_dir, p, probe_file)
-            )
+            if m.is_dir:
+                lines.append(
+                    _no_write(f"hidden, can't write: {m.path}", True, p, probe_file)
+                )
+            else:  # /dev/null: a device takes writes even when mounted
+                # read-only, and they vanish. What matters: nothing lands.
+                lands = f"echo coopedup-probe >> {p} 2>/dev/null; [ ! -s {p} ]"
+                name = q(f"hidden, writes go nowhere: {m.path}")
+                lines.append(f"check {name} sh -c {q(lands)}")
         elif m.access == "scratch":
             lines.append(
                 f"check {q('scratch, writable: ' + m.path)} sh -c "
@@ -205,17 +209,6 @@ def box_script(config: Config, plan: Plan, probe: str | None) -> str:
             f"else ! sh -c ': >> {p}'; fi"
         )
         lines.append(f"check {q('protected, read-only: ' + rel)} sh -c {q(test)}")
-    if config.mode == "sealed":
-        top = sorted({m.path.split("/")[0] for m in plan.mounts})
-        expected = " ".join(top)
-        lines.append(
-            "check 'sealed: only the listed paths are in the box' sh -c "
-            + q(
-                f'[ "$(ls -A /workspace | sort | tr "\\n" " ")" = "{expected} " ]'
-                if top
-                else '[ -z "$(ls -A /workspace)" ]'
-            )
-        )
     if probe:
         lines.append(f"mkdir -p {q(probe + '/.git/hooks')}")
 
@@ -254,10 +247,7 @@ def parse(output: str) -> tuple[list[Result], int | None, list[str]]:
 def git_history(project: Path, config: Config, plan: Plan) -> list[Result]:
     git = shutil.which("git")
     git_mount = next((m.access for m in plan.mounts if m.path == ".git"), None)
-    if config.mode == "open":
-        in_box = git_mount != "hidden"
-    else:
-        in_box = git_mount in ("read-only", "read-write")
+    in_box = git_mount != "hidden"
     if git is None or not (project / ".git").exists():
         return []
     if not in_box:
@@ -287,14 +277,7 @@ def git_history(project: Path, config: Config, plan: Plan) -> list[Result]:
 def hard_links(project: Path, config: Config, plan: Plan) -> list[Result]:
     """Rule 10: a hard link can expose a file from elsewhere."""
     hidden = {project / m.path for m in plan.mounts if m.access == "hidden"}
-    if config.mode == "open":
-        roots = [project]
-    else:
-        roots = [
-            project / m.path
-            for m in plan.mounts
-            if m.access in ("read-only", "read-write")
-        ]
+    roots = [project]
     found = []
     for root in roots:
         if root.is_file():
@@ -338,14 +321,8 @@ def verify(project: Path, *, yes: bool) -> int:
     results = git_history(project, config, plan) + hard_links(project, config, plan)
 
     targets = canary_targets(project, config, plan)
-    # The tripwire test folder goes in a writable place: the first writable
-    # mount, or the project root in open mode. None: nowhere to put it.
-    writable = [m.path for m in plan.mounts if m.access == "read-write" and m.is_dir]
-    probe_name = f".coopedup-probe-{secrets.token_hex(4)}"
-    if writable:
-        probe_rel: str | None = f"{writable[0]}/{probe_name}"
-    else:
-        probe_rel = probe_name if config.mode == "open" else None
+    # The tripwire test folder goes in the project root: writable in both modes.
+    probe_rel: str | None = f".coopedup-probe-{secrets.token_hex(4)}"
 
     print("verify writes these test files, and removes them at the end:")
     for t in targets:
