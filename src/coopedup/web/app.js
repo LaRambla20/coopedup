@@ -165,7 +165,7 @@ function render() {
   }, `${i + 1}. ${name}`)));
   if (S.data) { // only the folder name: screenshots shouldn't show your home path
     const project = document.getElementById("project");
-    project.textContent = `📁 ${baseName(S.data.project)}`;
+    project.textContent = baseName(S.data.project);
     project.title = S.data.project;
   }
   const close = document.getElementById("close");
@@ -233,53 +233,68 @@ function choose(path) {
 
 function welcome() {
   const checks = S.data.doctor;
-  return h("div", { class: "stack" },
-    h("h1", {}, "Set up a box for your coding agent"),
-    h("p", { class: "muted" }, "The box starts sealed. You choose what the agent can see and which websites it can reach. Nothing is written until you save, and you see every change first."),
-    h("div", { class: "card" },
-      h("h2", {}, "Your computer"),
-      h("ul", { class: "checks" }, checks.map((c) => h("li", {},
-        `${c.ok ? "✅" : c.required ? "❌" : "⚠️"} ${c.what}`,
-        c.ok ? null : h("code", { class: "fix" }, c.fix))))),
-    h("div", { class: "card" },
-      h("h2", {}, "How should the box start?"),
-      h("div", { class: "modes" },
-        modeCard("sealed", "Sealed (recommended)", "Only what you open is in the box. Anything new in the project stays out automatically. New top-level files the agent creates are lost when the box stops."),
-        modeCard("open", "Open", "The whole project is in the box, except what you hide. Simpler, but anything new you add is visible until you hide it."))),
+  const ready = checks.every((c) => c.ok || !c.required);
+  return h("div", { class: "stack narrow" },
+    h("div", { class: "hero" },
+      h("div", {},
+        h("h1", {}, "Set up a box for your coding agent"),
+        h("p", { class: "lead" }, "The box starts sealed. You choose what the agent can see and which websites it can reach. Nothing is written until you save, and you see every change first.")),
+      h("div", { class: "card soft" },
+        h("div", { class: "row" }, h("h2", {}, "Your computer"),
+          h("span", { class: "pill" }, ready ? "ready" : "needs a fix")),
+        h("ul", { class: "checks" }, checks.map((c) => h("li", {},
+          h("span", { class: `dot ${c.ok ? "ok" : c.required ? "bad" : "warn"}`, "aria-hidden": "true" }, c.ok ? "✓" : c.required ? "✕" : "!"),
+          h("span", {}, c.what, c.ok ? null : h("code", { class: "fix" }, c.fix))))))),
+    h("h2", {}, "How should the box start?"),
+    h("div", { class: "modes" },
+      modeCard("sealed", "Sealed (recommended)", "Only what you open is in the box. Anything new in the project stays out automatically. New top-level files the agent creates are lost when the box stops."),
+      modeCard("open", "Open", "The whole project is in the box, except what you hide. Simpler, but anything new you add is visible until you hide it.")),
     h("div", { class: "row" },
       h("button", { class: "primary", onclick: () => { S.step = 1; render(); } }, "Continue")));
 }
 
+// A mode is chosen like a plan: the chosen card turns dark. The drawing is a
+// small copy of the box picture on its own white surface.
 function modeCard(mode, title, words) {
   const sealed = mode === "sealed";
-  const drawing = s("svg", { viewBox: "0 0 260 90", role: "img", "aria-label": title },
-    s("rect", { x: 80, y: 10, width: 100, height: 70, rx: 8, fill: "#fff", stroke: "#4a5260", "stroke-width": 3 }),
-    s("circle", { cx: 155, cy: 45, r: 12, fill: "#2f5bd3" }),
-    [0, 1, 2].map((i) => {
-      const y = 18 + i * 22;
-      const inBox = sealed ? i === 1 : i !== 2;
-      return s("rect", {
-        x: inBox ? 88 : 14, y, width: 40, height: 14, rx: 3,
-        fill: inBox ? "#d4f0df" : "#4a5260", stroke: inBox ? "#2e9a5b" : "#4a5260",
-      });
-    }));
+  const chosen = S.config.mode === mode;
+  const cells = [0, 1, 2, 3].map((i) => {
+    const inBox = sealed ? i === 0 : i !== 3;
+    const look = inBox ? "read-write" : "out";
+    const [fill, bar] = STATE_COLORS[look];
+    const x = inBox ? 22 : 182;
+    const y = inBox ? 46 + (sealed ? 0 : i) * 18 : 30 + i * 18;
+    return [s("rect", { x, y, width: 56, height: 13, rx: 3, fill, stroke: "#e5e7eb" }),
+      s("path", { d: `M${x + 3} ${y + 3} v7`, stroke: bar, "stroke-width": 2.5, "stroke-linecap": "round" })];
+  });
+  const drawing = s("svg", { viewBox: "0 0 260 110", role: "img", "aria-label": `${title}: a small picture` },
+    s("rect", { width: 260, height: 110, fill: "#f5f5f5" }),
+    s("rect", { x: 12, y: 12, width: 150, height: 86, rx: 8, fill: "#fff", stroke: "#e5e7eb" }),
+    s("circle", { cx: 28, cy: 28, r: 8, fill: AVATAR }),
+    s("rect", { x: 42, y: 24, width: 50, height: 8, rx: 4, fill: "#e5e7eb" }),
+    s("rect", { x: 172, y: 20, width: 76, height: 78, rx: 8, fill: "#e5e7eb" }),
+    cells.flat());
   const pick = () => { S.config.mode = mode; changed(); };
   return h("div", {
-    class: `card mode ${S.config.mode === mode ? "chosen" : ""}`,
-    role: "button", tabindex: 0, "aria-pressed": String(S.config.mode === mode), "data-key": `mode:${mode}`,
+    class: `card mode ${chosen ? "dark" : ""}`,
+    role: "button", tabindex: 0, "aria-pressed": String(chosen), "data-key": `mode:${mode}`,
     onclick: pick, onkeydown: onEnter(pick),
-  }, h("h2", {}, title), drawing, h("p", { class: "small" }, words));
+  },
+    h("div", { class: "row" }, h("h2", {}, title),
+      chosen ? h("span", { class: "pill on-dark" }, "✓ Chosen") : null),
+    drawing, h("p", {}, words));
 }
 
 // ---------- 2. the box ----------
 
 function mainScreen() {
   return h("div", { class: "stack" },
-    h("div", { class: "row" },
+    h("div", { class: "titlebar" },
       h("h1", {}, "Your box"),
-      h("span", { class: "muted" }, `Mode: ${S.config.mode}.`),
-      h("button", { onclick: () => { S.config.mode = S.config.mode === "sealed" ? "open" : "sealed"; changed(); } },
-        `Switch to ${S.config.mode === "sealed" ? "open" : "sealed"}`)),
+      h("div", { class: "pill-group", role: "group", "aria-label": "Mode" }, ["sealed", "open"].map((mode) => h("button", {
+        class: S.config.mode === mode ? "current" : null, "aria-pressed": String(S.config.mode === mode),
+        "data-key": `switch:${mode}`, onclick: () => { S.config.mode = mode; changed(); },
+      }, mode === "sealed" ? "Sealed" : "Open")))),
     h("div", { class: "layout" },
       h("div", { class: "card tree" }, h("h2", {}, "Project"), h("div", { role: "tree", "aria-label": "Project" }, tree())),
       h("div", {},
@@ -361,103 +376,143 @@ function indent(depth) {
   return el;
 }
 
+// State -> [cell fill, bar colour]; the same values as the .st-* chips in
+// style.css. Hidden is drawn with "out" below the box: both are out of the
+// agent's reach; the grey wall tells them apart.
+const STATE_COLORS = {
+  "read-only": ["#eff6ff", "#3b82f6"], "read-write": ["#ecfdf5", "#10b981"],
+  "scratch": ["#fffbeb", "#f59e0b"], "hidden": ["#d1d5db", "#6b7280"], "out": ["#ffffff", "#d1d5db"],
+};
+const AVATAR = "#8b5cf6";
+
+// The box drawn as an app window: the agent in its title bar, what it can use
+// as cells inside, what it can't (hidden or not in the box) in a grey panel
+// below, the internet as a pill above. The height grows with the cells.
 function picture() {
   const top = S.data.entries.filter((e) => !e.path.includes("/"));
   const shown = top.slice(0, 16);
-  const left = shown.filter((_, i) => i % 2 === 0);
-  const right = shown.filter((_, i) => i % 2 === 1);
+  const away = (e) => ["out", "hidden"].includes(stateOf(e.path).look);
+  const inside = shown.filter((e) => !away(e));
+  const outside = shown.filter(away);
   const domains = S.preview ? S.preview.domains : S.data.requiredDomains;
-  const box = { x: 230, y: 150, w: 180, h: 230 };
+  const sealed = S.config.mode === "sealed";
+  const cell = { w: 186, h: 30, gap: 9 };
+  const step = cell.h + cell.gap;
+  const box = { x: 16, y: 104, w: 608, h: 64 + Math.max(Math.ceil(inside.length / 3), 2) * step + 40 };
+  const side = { x: 16, y: box.y + box.h + 20, w: 608, h: 48 + Math.max(Math.ceil(outside.length / 3), 1) * step };
   const items = [];
 
-  // The cloud and its lines
-  items.push(s("path", {
-    d: "M250 70 a28 28 0 0 1 40 -30 a34 34 0 0 1 60 0 a28 28 0 0 1 40 30 z",
-    fill: "#eef3fc", stroke: "#9bb4e6", "stroke-width": 2,
-  }), s("text", { x: 320, y: 62, "text-anchor": "middle" }, "Internet"));
-  const lineCount = Math.min(domains.length, 6);
-  for (let i = 0; i < lineCount; i++) {
-    const x = box.x + 20 + (i * (box.w - 40)) / Math.max(lineCount - 1, 1);
-    items.push(s("line", { x1: x, y1: box.y, x2: 280 + i * 16, y2: 72, stroke: "#2e9a5b", "stroke-width": 1.5 }));
-  }
-  items.push(s("text", { x: 400, y: 56, class: "label-muted" },
-    `${domains.length} website${domains.length === 1 ? "" : "s"} allowed (HTTPS only)`));
+  // The internet, and the one way to it: HTTPS to the allowed websites
+  const net = { x: box.x + box.w / 2 - 100, y: 16, w: 200, h: 40 };
+  items.push(
+    s("line", { x1: box.x + box.w / 2, y1: net.y + net.h, x2: box.x + box.w / 2, y2: box.y, stroke: "#10b981", "stroke-width": 2 }),
+    s("rect", { x: box.x + box.w / 2 - 30, y: 66, width: 60, height: 20, rx: 10, fill: "#ecfdf5", stroke: "#a7f3d0" }),
+    s("text", { x: box.x + box.w / 2, y: 80, "text-anchor": "middle", fill: "#065f46", class: "label-caption" }, "HTTPS"),
+    s("rect", { x: net.x, y: net.y, width: net.w, height: net.h, rx: 20, fill: "#fff", stroke: "#e5e7eb" }),
+    globe(net.x + 22, net.y + 20),
+    s("text", { x: net.x + 40, y: net.y + 25, class: "label-strong" }, "Internet"),
+    s("text", { x: net.x + net.w + 12, y: net.y + 25, class: "label-muted" },
+      `${domains.length} website${domains.length === 1 ? "" : "s"} allowed`));
   if (S.config.network.serverSideTools) {
     items.push(s("path", {
-      d: `M${box.x - 12} ${box.y + box.h} V${box.y - 12} Q${box.x - 12} 60 250 60`,
-      fill: "none", stroke: "#d2861e", "stroke-width": 2, "stroke-dasharray": "6 5",
-    }), s("text", { x: box.x - 16, y: 128, "text-anchor": "end", fill: "#a0620e" }, "web search: around the box"));
+      d: `M${box.x + 40} ${box.y} V${net.y + net.h / 2} H${net.x}`,
+      fill: "none", stroke: "#f59e0b", "stroke-width": 2, "stroke-dasharray": "6 4",
+    }), s("text", { x: box.x + 48, y: 92, fill: "#92400e" }, "web search: around the box"));
   }
 
-  // The box and the agent
+  // The window: shadow, frame, title bar with the agent
   items.push(
-    s("rect", { x: box.x, y: box.y, width: box.w, height: box.h, rx: 14, fill: "#fff", stroke: "#4a5260", "stroke-width": 5 }),
-    agentSymbol(box.x + box.w / 2, box.y + 92),
-    s("text", { x: box.x + box.w / 2, y: box.y + 145, "text-anchor": "middle" }, AGENTS[S.config.agent]),
-    s("text", { x: box.x + box.w / 2, y: box.y + 162, "text-anchor": "middle", class: "label-muted" },
-      S.config.mode === "sealed" ? "sealed box" : "open box"));
+    s("rect", { x: box.x, y: box.y + 3, width: box.w, height: box.h, rx: 16, fill: "#000", opacity: .06 }),
+    s("rect", { x: box.x, y: box.y, width: box.w, height: box.h, rx: 16, fill: "#fff", stroke: "#e5e7eb" }),
+    s("line", { x1: box.x, y1: box.y + 56, x2: box.x + box.w, y2: box.y + 56, stroke: "#f3f4f6" }),
+    agentSymbol(box.x + 34, box.y + 28),
+    s("text", { x: box.x + 62, y: box.y + 25, class: "label-strong" }, AGENTS[S.config.agent]),
+    s("text", { x: box.x + 62, y: box.y + 41, class: "label-muted" }, "the agent, inside the box"),
+    s("rect", { x: box.x + box.w - 82, y: box.y + 18, width: 66, height: 22, rx: 11, fill: "#f5f5f5" }),
+    s("text", { x: box.x + box.w - 49, y: box.y + 33, "text-anchor": "middle", class: "label-caption" }, sealed ? "Sealed" : "Open"));
 
-  // Top-level files and folders around the box
-  const place = (entries, side) => entries.forEach((entry, i) => {
-    const { look } = stateOf(entry.path);
-    const inBox = ["read-only", "read-write", "scratch"].includes(look);
-    const y = box.y + 8 + i * 28;
-    const width = 130;
-    const x = side === "left" ? (inBox ? box.x - width + 26 : box.x - width - 24) : (inBox ? box.x + box.w - 26 : box.x + box.w + 24);
-    const colors = {
-      "hidden": ["#7d8593", "#5f6775", "#fff"], "out": ["#20252d", "#20252d", "#e7eaee"],
-      "read-only": ["#d6e6fb", "#3d7fd9", "#1d2430"], "read-write": ["#d4f0df", "#2e9a5b", "#1d2430"],
-      "scratch": ["#ffffff", "#d2861e", "#1d2430"],
-    }[look];
-    const name = baseName(entry.path);
-    const pick = () => {
-      if (S.step === 4) { S.live.tile = S.live.tile === entry.path ? null : entry.path; render(); return; }
-      choose(entry.path);
-    };
-    items.push(s("g", {
-      class: `tile ${flashClass(entry.path)}`, tabindex: 0, role: "button",
-      "aria-label": `${entry.path}: ${LOOK[look].name}`, "data-key": `tile:${entry.path}`,
-      onclick: pick, onkeydown: onEnter(pick),
-    },
-      s("title", {}, `${entry.path}: ${LOOK[look].name}`),
-      s("rect", {
-        x, y, width, height: 22, rx: 4, fill: colors[0], stroke: colors[1], "stroke-width": 2,
-        "stroke-dasharray": look === "scratch" ? "5 3" : null,
-      }),
-      tileIcon(entry, x + 7, y + 5, colors[2]),
-      s("text", { x: x + 26, y: y + 15, fill: colors[2] },
-        (name.length > 11 ? `${name.slice(0, 10)}…` : name) + (entry.kind === "symlink" ? " ↗" : "")),
-      tileChanges(entry, x + width - 32, y + 3)));
-  });
-  place(left, "left");
-  place(right, "right");
+  // Inside: three columns of cells
+  const grid = (list, x, y) => list.forEach((entry, i) => items.push(tile(entry,
+    x + (i % 3) * (cell.w + cell.gap), y + Math.floor(i / 3) * step, cell)));
+  grid(inside, box.x + 16, box.y + 72);
+  if (!inside.length) {
+    items.push(s("text", { x: box.x + box.w / 2, y: box.y + 110, "text-anchor": "middle", class: "label-muted" },
+      "Nothing is open yet: click a file or folder."));
+  }
+
+  // The window's bottom line: secrets passed in
+  const keys = S.config.secrets.env;
+  items.push(
+    s("line", { x1: box.x, y1: box.y + box.h - 34, x2: box.x + box.w, y2: box.y + box.h - 34, stroke: "#f3f4f6" }),
+    s("text", { x: box.x + 16, y: box.y + box.h - 13, class: "label-muted" },
+      keys.length ? `Secrets passed in: ${keys.join(", ")}` : "No secrets passed in"));
+
+  // Out of reach: hidden, and not in the box
+  items.push(
+    s("rect", { x: side.x, y: side.y, width: side.w, height: side.h, rx: 12, fill: "#e5e7eb", opacity: .55 }),
+    s("text", { x: side.x + 16, y: side.y + 26, class: "label-caption", fill: "#374151" }, "Out of reach: grey is hidden (an empty place in the box), white is not in the box at all"));
+  grid(outside, side.x + 16, side.y + 40);
+  if (!outside.length) {
+    items.push(s("text", { x: side.x + 16, y: side.y + 60, class: "label-muted" },
+      "Nothing: the agent can use everything shown above."));
+  }
+
+  const height = side.y + side.h + (top.length > shown.length ? 32 : 12);
   if (top.length > shown.length) {
-    items.push(s("text", { x: 320, y: box.y + box.h + 20, "text-anchor": "middle", class: "label-muted" },
+    items.push(s("text", { x: 320, y: height - 10, "text-anchor": "middle", class: "label-muted" },
       `+${top.length - shown.length} more in the list`));
   }
-
-  // Keys
-  const keys = S.config.secrets.env;
-  items.push(s("text", { x: 320, y: box.y + box.h + 40, "text-anchor": "middle", class: "label-muted" },
-    keys.length ? `🔑 ${keys.join(", ")}` : "no secrets passed in"));
-
-  return s("svg", { viewBox: "0 0 640 440", role: "img", "aria-label": "The box, its files and the internet" }, items);
+  return s("svg", { viewBox: `0 0 640 ${height}`, role: "img", "aria-label": "The box, its files and the internet" }, items);
 }
 
-// A friendly, generic robot (no product logo), centred on cx, cy
+// One top-level file or folder: a cell with its state's bar, like an event
+// in a calendar. Hover, focus and live flashes restyle its rect (style.css).
+function tile(entry, x, y, cell) {
+  const { look } = stateOf(entry.path);
+  const [fill, bar] = STATE_COLORS[look];
+  const name = baseName(entry.path) + (entry.kind === "symlink" ? " ↗" : "");
+  const room = Math.floor((cell.w - 44 - (changesInside().has(entry.path) ? 32 : 0)) / 6.6);
+  const pick = () => {
+    if (S.step === 4) { S.live.tile = S.live.tile === entry.path ? null : entry.path; render(); return; }
+    choose(entry.path);
+  };
+  return s("g", {
+    class: `tile ${flashClass(entry.path)}`, tabindex: 0, role: "button",
+    "aria-label": `${entry.path}: ${LOOK[look].name}`, "data-key": `tile:${entry.path}`,
+    onclick: pick, onkeydown: onEnter(pick),
+  },
+    s("title", {}, `${entry.path}: ${LOOK[look].name}`),
+    s("rect", {
+      x, y, width: cell.w, height: cell.h, rx: 6, fill,
+      stroke: look === "scratch" ? bar : "#e5e7eb", "stroke-width": 1.5,
+      "stroke-dasharray": look === "scratch" ? "5 3" : null,
+    }),
+    s("path", { d: `M${x + 6} ${y + 7} v${cell.h - 14}`, stroke: bar, "stroke-width": 3, "stroke-linecap": "round" }),
+    tileIcon(entry, x + 14, y + 9, look === "out" ? "#6b7280" : "#111"),
+    s("text", { x: x + 34, y: y + 19, fill: look === "out" ? "#6b7280" : "#111" },
+      name.length > room ? `${name.slice(0, room - 1)}…` : name),
+    tileChanges(entry, x + cell.w - 34, y + 7));
+}
+
+// A friendly, generic robot (no product logo) in a round avatar at cx, cy
 function agentSymbol(cx, cy) {
-  const blue = "#4f6fd6";
   return s("g", { "aria-hidden": "true" },
-    s("line", { x1: cx, y1: cy - 34, x2: cx, y2: cy - 26, stroke: blue, "stroke-width": 3 }),
-    s("circle", { cx, cy: cy - 37, r: 4, fill: "#f2b84b" }),
-    s("rect", { x: cx - 34, y: cy - 10, width: 6, height: 16, rx: 3, fill: blue }),
-    s("rect", { x: cx + 28, y: cy - 10, width: 6, height: 16, rx: 3, fill: blue }),
-    s("rect", { x: cx - 28, y: cy - 26, width: 56, height: 48, rx: 14, fill: blue }),
-    s("circle", { cx: cx - 11, cy: cy - 6, r: 7, fill: "#fff" }),
-    s("circle", { cx: cx + 11, cy: cy - 6, r: 7, fill: "#fff" }),
-    s("circle", { cx: cx - 10, cy: cy - 5, r: 3, fill: "#1d2430" }),
-    s("circle", { cx: cx + 12, cy: cy - 5, r: 3, fill: "#1d2430" }),
-    s("path", { d: `M${cx - 9} ${cy + 8} q9 8 18 0`, fill: "none", stroke: "#fff", "stroke-width": 3, "stroke-linecap": "round" }));
+    s("circle", { cx, cy, r: 20, fill: AVATAR }),
+    s("line", { x1: cx, y1: cy - 12, x2: cx, y2: cy - 8, stroke: "#fff", "stroke-width": 2 }),
+    s("circle", { cx, cy: cy - 13, r: 2, fill: "#fff" }),
+    s("rect", { x: cx - 11, y: cy - 8, width: 22, height: 17, rx: 6, fill: "#fff" }),
+    s("circle", { cx: cx - 4.5, cy: cy - 1, r: 2.2, fill: "#111" }),
+    s("circle", { cx: cx + 4.5, cy: cy - 1, r: 2.2, fill: "#111" }),
+    s("path", { d: `M${cx - 4} ${cy + 4} q4 3 8 0`, fill: "none", stroke: "#111", "stroke-width": 1.5, "stroke-linecap": "round" }));
+}
+
+// A simple globe, 16 across, centred on cx, cy
+function globe(cx, cy) {
+  const line = { fill: "none", stroke: "#111", "stroke-width": 1.4 };
+  return s("g", { "aria-hidden": "true" },
+    s("circle", { cx, cy, r: 8, ...line }),
+    s("ellipse", { cx, cy, rx: 3.5, ry: 8, ...line }),
+    s("path", { d: `M${cx - 8} ${cy} h16`, ...line }));
 }
 
 // A small folder or file drawing, 13 by 12
@@ -473,8 +528,8 @@ function tileChanges(entry, x, y) {
   if (!list) return null;
   return s("g", {},
     s("title", {}, changesText(list)),
-    s("rect", { x, y, width: 28, height: 16, rx: 8, fill: "#fff3c4", stroke: "#e0a800" }),
-    s("text", { x: x + 14, y: y + 12, "text-anchor": "middle", fill: "#6b5200", "font-size": 11 }, `◆${list.length}`));
+    s("rect", { x, y, width: 28, height: 16, rx: 8, fill: "#fef3c7", stroke: "#fde68a" }),
+    s("text", { x: x + 14, y: y + 12, "text-anchor": "middle", fill: "#92400e", "font-size": 11 }, `◆${list.length}`));
 }
 
 const KEY = [
@@ -519,8 +574,8 @@ function cloudPanel() {
   };
   input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") add(); });
   return h("div", { class: "card" },
-    h("h2", {}, "☁ Websites"),
-    S.data.requiredDomains.map((d) => h("div", { class: "domain" }, h("code", {}, d), h("span", { class: "lock-note" }, "🔒 needed for the agent to work"))),
+    h("h2", {}, "Websites"),
+    S.data.requiredDomains.map((d) => h("div", { class: "domain" }, h("code", {}, d), h("span", { class: "pill" }, "🔒 needed"))),
     Object.entries(S.data.groups).map(([name, domains]) => {
       const on = domains.every((d) => net.allow.includes(d));
       return h("label", { class: "toggle" },
@@ -552,13 +607,13 @@ function keysPanel() {
   };
   input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") add(); });
   return h("div", { class: "card" },
-    h("h2", {}, "🔑 Secrets"),
+    h("h2", {}, "Secrets"),
     env.length ? env.map((n) => h("div", { class: "domain" }, h("code", {}, n),
       h("button", { onclick: () => { S.config.secrets.env = env.filter((x) => x !== n); changed(); } }, "remove")))
       : h("p", { class: "muted" }, "None. That's the safest choice."),
     h("div", { class: "row" }, input, h("button", { onclick: add }, "Add")),
     h("p", { class: "muted small" }, "The agent can read every secret you pass in. Only the variable's name is saved; its value is taken from your environment when the box starts."),
-    h("h2", {}, "🔌 MCP servers"),
+    h("h3", {}, "MCP servers"),
     h("p", { class: "muted small" }, "None (can be added later)."));
 }
 
@@ -587,6 +642,7 @@ function details() {
     protectedWhy ? h("p", {}, `🔒 Protected: ${protectedWhy}. It is never writable in the box.`) : null,
     // Solid outline: this path's own rule. Dashed: what it gets now from a
     // wider rule, the mode or a protection.
+    outChoice(entry, look, own),
     h("div", { class: "state-buttons" }, choices.map((access) => h("button", {
       class: own && own.access === access ? "chosen" : look === access ? "inherited" : null,
       "aria-pressed": String(look === access),
@@ -599,6 +655,29 @@ function details() {
     outsideLink ? h("p", { class: "muted small" }, "Opening paths outside the project isn't supported yet.") : null,
     own ? h("button", { onclick: () => removeRule(entry.path) }, "Remove this rule") : null,
     wildcards(entry, own));
+}
+
+// "Out of the box" is not a rule: in sealed mode a path is out when no rule
+// puts it in, so choosing it removes the path's own rule. It can't be done
+// below a folder that is in the box, or in open mode: Docker mounts that
+// folder (or the project) whole, so the agent sees every name in it. Hidden
+// is the closest there.
+function outChoice(entry, look, own) {
+  const parent = entry.path.includes("/") ? stateOf(entry.path.slice(0, entry.path.lastIndexOf("/"))).look : "out";
+  const why = S.config.mode === "open"
+    ? "In open mode the whole project is in the box. Hide it instead (the agent sees an empty place), or switch to sealed."
+    : ["hidden", "scratch"].includes(parent) ? `The folder above it is ${LOOK[parent].name.toLowerCase()}: the agent sees an empty folder there, so it can't reach this already.`
+      : parent !== "out" ? "The folder above it is in the box, so the agent sees its name. Hide it instead (the agent sees an empty place)."
+        : null;
+  return h("div", {},
+    h("button", {
+      class: `out-choice ${look === "out" ? (own ? "chosen" : "inherited") : ""}`,
+      "aria-pressed": String(look === "out"),
+      disabled: !!why,
+      title: LOOK.out.words,
+      onclick: () => removeRule(entry.path),
+    }, h("span", { class: "chip st-out" }), LOOK.out.name),
+    why ? h("p", { class: "muted small" }, why) : null);
 }
 
 function wildcardsFor(path) {
@@ -638,8 +717,9 @@ function review() {
   const c = S.config;
   const words = S.data.accessWords;
   const preview = S.preview;
-  return h("div", { class: "stack" },
-    h("h1", {}, "Review & save"),
+  return h("div", { class: "stack narrow" },
+    h("div", {}, h("h1", {}, "Review & save"),
+      h("p", { class: "lead" }, "What the box will be, in plain words, and every file that will change.")),
     h("div", { class: "card" },
       h("h2", {}, "In plain words"),
       h("ul", { class: "plain" },
@@ -653,19 +733,26 @@ function review() {
         h("li", {}, "Git hooks and config, Claude and editor settings, .env and .envrc files are never writable in the box."))),
     preview && preview.notes.length ? h("div", { class: "card" }, h("h2", {}, "Notes"),
       h("ul", { class: "plain" }, preview.notes.map((n) => h("li", {}, n)))) : null,
-    h("div", { class: "card" },
+    h("div", { class: "card soft" },
       h("h2", {}, "Known limits"),
-      h("ul", { class: "plain small" },
+      h("ul", { class: "plain" },
         h("li", {}, "Files ever committed stay in git history: run coopedup verify, which checks it."),
         h("li", {}, "The agent's own logs contain whatever it read."),
         h("li", {}, "Code the agent writes runs when you run it outside the box: review changes first."))),
     h("div", { class: "card" },
       h("h2", {}, preview && preview.changed.length ? `Files that will change (${preview.changed.length})` : "Nothing to change"),
       preview && preview.changed.length ? h("ul", { class: "plain small" }, preview.changed.map((f) => h("li", {}, h("code", {}, f)))) : null,
-      preview && preview.diff ? h("pre", { class: "diff" }, preview.diff) : null),
+      preview && preview.diff ? diffView(preview.diff) : null),
     h("div", { class: "row" },
       h("button", { onclick: () => { S.step = 1; render(); } }, "Back"),
       h("button", { class: "primary", disabled: !!S.error || !preview, onclick: doSave }, "Save these files")));
+}
+
+// The diff with added lines green and removed lines red (text only, no HTML)
+function diffView(diff) {
+  return h("pre", { class: "diff" }, diff.split("\n").map((line) => h("span", {
+    class: /^(\+\+\+|---|@@)/.test(line) ? "head" : line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : null,
+  }, line)));
 }
 
 async function doSave() {
@@ -685,18 +772,23 @@ function nextSteps() {
     h("button", { onclick: (ev) => {
       navigator.clipboard.writeText(command).then(() => { ev.target.textContent = "copied"; });
     } }, "copy"));
-  return h("div", { class: "stack" },
-    h("h1", {}, "Saved"),
+  return h("div", { class: "stack narrow" },
+    h("div", {}, h("h1", {}, "Saved"),
+      h("p", { class: "lead" }, "These files are meant to be committed, so your teammates get the same box.")),
+    h("div", { class: "steps-grid" },
+      h("div", { class: "card soft" },
+        h("span", { class: "num" }, "1"),
+        h("h2", {}, "Prove the box holds"),
+        h("p", { class: "muted" }, "Plants test files in the hidden places and searches the box for them. Run it in your terminal, in the project folder:"),
+        copy("coopedup verify")),
+      h("div", { class: "card soft" },
+        h("span", { class: "num" }, "2"),
+        h("h2", {}, "Start the agent in the box"),
+        h("p", { class: "muted" }, "Then watch it in the Live tab of this page."),
+        copy("coopedup run"))),
     h("div", { class: "card" },
-      h("p", {}, S.saved && S.saved.length ? `Wrote ${S.saved.length} file(s):` : "Everything was already up to date."),
-      S.saved && S.saved.length ? h("ul", { class: "plain small" }, S.saved.map((f) => h("li", {}, h("code", {}, f)))) : null),
-    h("div", { class: "card" },
-      h("h2", {}, "1. Prove the box holds"),
-      h("p", { class: "muted" }, "Plants test files in the hidden places and searches the box for them. Run it in your terminal, in the project folder:"),
-      copy("coopedup verify"),
-      h("h2", {}, "2. Start the agent in the box"),
-      copy("coopedup run"),
-      h("p", { class: "muted small" }, "These files are meant to be committed, so your teammates get the same box.")));
+      h("h2", {}, S.saved && S.saved.length ? `Wrote ${S.saved.length} file${S.saved.length === 1 ? "" : "s"}` : "Everything was already up to date"),
+      S.saved && S.saved.length ? h("ul", { class: "plain small" }, S.saved.map((f) => h("li", {}, h("code", {}, f)))) : null));
 }
 
 // ---------- 5. live view ----------
@@ -773,12 +865,12 @@ function liveScreen() {
   return h("div", { class: "stack", "data-head": liveHead() },
     h("div", { class: "row" },
       h("h1", {}, "Live view"),
-      live.id ? h("span", { class: `badge ${live.ended ? "lock" : "changes"}` }, live.ended ? "finished" : "● live") : null,
+      live.id ? h("span", { class: `pill ${live.ended ? "" : "live"}` }, live.ended ? "finished" : "● live") : null,
       h("select", { "aria-label": "Session", onchange: (ev) => openSession(ev.target.value) },
         h("option", { value: "", disabled: true, selected: !live.id }, "Choose a session…"),
         sessions.map((x) => h("option", { value: x.id, selected: x.id === live.id },
           `${x.id.replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}/, "$1-$2-$3 $4:$5")} · ${x.mode}${x.ended ? "" : " (running)"} · ${x.events} events`)))),
-    h("p", { class: "muted" }, "This shows what the agent tried and what it got. It is for awareness: the box itself is what protects you. Connections made straight to an IP address, without a name, are blocked but not shown here."),
+    h("p", { class: "lead" }, "This shows what the agent tried and what it got. It is for awareness: the box itself is what protects you. Connections made straight to an IP address, without a name, are blocked but not shown here."),
     liveBody());
 }
 
@@ -795,7 +887,7 @@ function liveBody() {
     seen.n += 1;
     names.set(e.name, seen);
   }
-  return !live.id ? h("div", { class: "card" }, h("p", {}, "Start the agent with coopedup run to watch it here, or pick a past session above.")) :
+  return !live.id ? h("div", { class: "card soft" }, h("p", {}, "Start the agent with coopedup run to watch it here, or pick a past session above.")) :
     h("div", { class: "layout live" },
       h("div", { class: "card" },
         h("h2", {}, "Counts"),
@@ -808,7 +900,7 @@ function liveBody() {
           : h("p", { class: "muted small" }, "None yet.")),
       h("div", { class: "card picture" },
         picture(),
-        h("p", { class: "muted small" }, "Tiles flash green when the agent uses something, red when it hits a wall. Click a tile to see only its events.")),
+        h("p", { class: "muted small" }, "Cells flash green when the agent uses something, dashed red when it hits a wall. Click a tile to see only its events.")),
       h("div", { class: "card" },
         h("h2", {}, "What happened"),
         h("div", { class: "row" },
