@@ -107,6 +107,7 @@ are summarized below:
 
 ```
 coopedup (one Python package, installed with `uv tool install`; needs Docker)
+├── coopedup scan       lists the project and its warnings
 ├── coopedup gui        local web server + embedded web page (setup editor & live view)
 ├── coopedup run        builds mounts from the config, starts the container
 ├── coopedup exec       runs one command in the box, without the agent
@@ -945,5 +946,5 @@ the host through `host-gateway`, and an LLM that grants or revokes access
   - adding a dependency
   - changing the config format
   - weakening any rule in section 4
-- After each phase, update `CHANGELOG.md` and the README's "what works now"
-  section.
+- After each phase, update `CHANGELOG.md`, the README's "what works now"
+  section and the user guide (`docs/guide.md`).

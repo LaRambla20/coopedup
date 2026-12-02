@@ -9,7 +9,7 @@ later) in a Docker container that can only see the paths and reach the domains
 the user chose. `PLAN-coopedup.md` is the design and the source of truth: read
 it before a phase, and especially **section 4 (safety rules 1–13)**, which the
 code must never break. Work one phase at a time (section 6); `CHANGELOG.md`
-says which phases are done. The MVP (Phases 0–5) is done; next in the plan
+says which phases are done. The MVP (Phases 0–5b) is done; next in the plan
 are Phase 6 (Codex) onwards. Ideas with no phase yet (speed limits, page
 findings, ideas from agentbox/agentcage) are listed at the end of section 6.
 
@@ -32,6 +32,8 @@ node --check src/coopedup/web/app.js   # make lint doesn't cover the page's JS
 ```
 
 **Never use Docker yourself** (no Docker socket for the agent building this).
+That includes `coopedup run`, `exec` and `verify` (they start boxes) and
+`doctor` (it runs `docker info`).
 Ask the user to run `make test-integration` in their own terminal and paste
 the output. Those tests are skipped unless `COOPEDUP_INTEGRATION=1`. The
 output is long; ask for the filtered version:
@@ -53,9 +55,12 @@ page only carry decisions out or display them.
 - `patterns.py`: the core. `expand()` matches `*`/`**` patterns against the
   real tree at every run, never following symlinks. `build_plan()` turns
   config + tree into the mount list (the precedence rules are in its module
-  docstring) and fails closed (`PlanError`). It also holds the `PROTECTED`
-  table (rule 12a: paths that could make something run on the host, always
-  read-only in the box). The same table drives `tripwire.py`. `explain=`
+  docstring) and fails closed (`PlanError`). Both modes bind the whole
+  project; a path without a rule is read-write in open mode, hidden in
+  sealed. It also holds the `PROTECTED` table (rule 12a: paths that could
+  make something run on the host, never writable in the box; only
+  `UNLOCKABLE` files can be, with a rule on that exact path). The same table
+  drives `tripwire.py`. `explain=`
   lets the GUI show per-path state without re-implementing the logic.
 - `known.py`: the list of paths the user has seen (state folder, JSON,
   names only). `runner.prepare()` hides items added since (`build_plan(new=)`);
@@ -65,7 +70,8 @@ page only carry decisions out or display them.
   target, git-ignored, warnings); never reads contents (rule 7).
   `doctor.py`: host checks with the fix for each. `cli.py`: the commands.
 - `generator.py`: config → `.coopedup/generated/*` (copied from
-  `templates/`: Dockerfile, entrypoint, firewall, mask check), the Claude
+  `templates/`: Dockerfile, entrypoint, firewall, mask check, monitor,
+  hook), the Claude
   managed settings, `.coopedup/README.md`, a merge into
   `.claude/settings.json`, `.gitattributes`. It may write only the paths in
   `WRITABLE` (rule 8). `project_files()` computes everything in memory, so
@@ -132,9 +138,11 @@ page only carry decisions out or display them.
   check the current official docs and cite the page in a code comment.
 - Ask the user before adding a dependency, changing the config format, or
   weakening any rule in PLAN section 4.
+- `docs/guide.md` is the user guide. When a command, flag, config key, page
+  screen, error message or known limit changes, update it in the same change.
 - After each phase: update `CHANGELOG.md` and the README's "What works now",
-  show the user the result, and wait for their OK before committing or
-  starting the next phase.
+  check `docs/guide.md`, show the user the result, and wait for their OK
+  before committing or starting the next phase.
 - Mark deliberate shortcuts with a `ponytail:` comment naming the limit.
 
 ## Working with the user
