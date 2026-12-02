@@ -1,5 +1,17 @@
 # Changelog
 
+## After Phase 5b: fixes to the page
+
+- Fix: an allowed website from a group (such as `pypi.org`, when the rest of
+  "Python packages" is not allowed) was missing from the Websites list. It
+  now has its own line, with a remove button.
+- The look follows its design reference more closely: 16px text, 40px
+  buttons, wider padding, bigger badges, a pinned top bar on wide screens,
+  the picture on a white card, the dark footer on the closed screen too.
+- Fixes: a flash also outlined the ◆ badge; checkboxes had different sizes;
+  Add and "Read & write" wrapped; small text under the live counts was
+  squeezed; the browser's request for an icon gave an error.
+
 ## Phase 5b: one box model, and new items wait for a decision
 
 - Both modes now mount the whole project at `/workspace`. Sealed hides every

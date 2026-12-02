@@ -277,7 +277,7 @@ function modeCard(mode, title, words) {
     const look = inBox ? "read-write" : "hidden";
     const [fill, bar] = STATE_COLORS[look];
     const x = inBox ? 22 : 182;
-    const y = inBox ? 46 + (sealed ? 0 : i) * 18 : 30 + i * 18;
+    const y = inBox ? 43 + (sealed ? 0 : i) * 17 : 28 + i * 16;
     return [s("rect", { x, y, width: 56, height: 13, rx: 3, fill, stroke: "#e5e7eb" }),
       s("path", { d: `M${x + 3} ${y + 3} v7`, stroke: bar, "stroke-width": 2.5, "stroke-linecap": "round" })];
   });
@@ -558,16 +558,15 @@ function tile(entry, x, y, cell) {
     isNew(entry.path) ? s("circle", { cx: x + cell.w - 8, cy: y + 8, r: 3.5, fill: "#f59e0b", "aria-hidden": "true" }) : null);
 }
 
-// A friendly, generic robot (no product logo) in a round avatar at cx, cy
+// A generic robot (no product logo) in a round avatar at cx, cy
 function agentSymbol(cx, cy) {
   return s("g", { "aria-hidden": "true" },
-    s("circle", { cx, cy, r: 20, fill: AVATAR }),
+    s("circle", { cx, cy, r: 18, fill: AVATAR }),
     s("line", { x1: cx, y1: cy - 12, x2: cx, y2: cy - 8, stroke: "#fff", "stroke-width": 2 }),
     s("circle", { cx, cy: cy - 13, r: 2, fill: "#fff" }),
     s("rect", { x: cx - 11, y: cy - 8, width: 22, height: 17, rx: 6, fill: "#fff" }),
     s("circle", { cx: cx - 4.5, cy: cy - 1, r: 2.2, fill: "#111" }),
-    s("circle", { cx: cx + 4.5, cy: cy - 1, r: 2.2, fill: "#111" }),
-    s("path", { d: `M${cx - 4} ${cy + 4} q4 3 8 0`, fill: "none", stroke: "#111", "stroke-width": 1.5, "stroke-linecap": "round" }));
+    s("circle", { cx: cx + 4.5, cy: cy - 1, r: 2.2, fill: "#111" }));
 }
 
 // A simple globe, 16 across, centred on cx, cy
@@ -627,6 +626,13 @@ function legend() {
           h("td", { class: "example" }, example))))));
 }
 
+// Allowed sites with a line of their own: every one that no fully allowed
+// group switch stands for, so an allowed site is never missing from the list.
+function singleSites(allow, groups) {
+  const covered = new Set(Object.values(groups).filter((g) => g.every((d) => allow.includes(d))).flat());
+  return allow.filter((d) => !covered.has(d));
+}
+
 function cloudPanel() {
   const net = S.config.network;
   const input = h("input", { type: "text", placeholder: "example.org", "aria-label": "Add a website" });
@@ -649,10 +655,10 @@ function cloudPanel() {
         } }),
         h("span", {}, name, h("br"), h("span", { class: "muted small" }, domains.join(", "))));
     }),
-    net.allow.filter((d) => !Object.values(S.data.groups).flat().includes(d)).map((d) =>
+    singleSites(net.allow, S.data.groups).map((d) =>
       h("div", { class: "domain" }, h("code", {}, d),
         h("button", { onclick: () => { net.allow = net.allow.filter((x) => x !== d); changed(); } }, "remove"))),
-    h("div", { class: "row" }, input, h("button", { onclick: add }, "Add")),
+    h("div", { class: "row add" }, input, h("button", { onclick: add }, "Add")),
     h("p", { class: "muted small" }, "Every website you add is a place data could be sent to. Connections made straight to an IP address are blocked, but not shown in the live view."),
     h("label", { class: "toggle" },
       h("input", { type: "checkbox", checked: net.serverSideTools, onchange: () => { net.serverSideTools = !net.serverSideTools; changed(); } }),
@@ -675,7 +681,7 @@ function keysPanel() {
     env.length ? env.map((n) => h("div", { class: "domain" }, h("code", {}, n),
       h("button", { onclick: () => { S.config.secrets.env = env.filter((x) => x !== n); changed(); } }, "remove")))
       : h("p", { class: "muted" }, "None. That's the safest choice."),
-    h("div", { class: "row" }, input, h("button", { onclick: add }, "Add")),
+    h("div", { class: "row add" }, input, h("button", { onclick: add }, "Add")),
     h("p", { class: "muted small" }, "The agent can read every secret you pass in. Only the variable's name is saved; its value is taken from your environment when the box starts."),
     h("h3", {}, "MCP servers"),
     h("p", { class: "muted small" }, "None (can be added later)."));
@@ -1029,7 +1035,8 @@ function showClosed() {
   clearInterval(pinger);
   document.body.replaceChildren(h("main", { class: "closed" },
     h("h1", {}, "coopedup has stopped"),
-    h("p", { class: "muted" }, "You can close this tab. To open the setup page again, run coopedup gui in your project folder.")));
+    h("p", { class: "muted" }, "You can close this tab. To open the setup page again, run coopedup gui in your project folder.")),
+    document.querySelector("footer")); // every page ends with it
   window.close(); // browsers allow this only for some tabs
 }
 

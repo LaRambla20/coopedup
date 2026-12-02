@@ -1,6 +1,9 @@
 import http.client
 import json
 import os
+import re
+import shutil
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -130,6 +133,25 @@ class GuiTest(PageCase):
         self.assertIn(b"textContent", body)
         self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_every_allowed_site_is_listed(self) -> None:
+        script = self.request("GET", "/app.js", token=None)[2].decode()
+        found = re.search(r"^function singleSites.*?^}", script, re.M | re.S)
+        assert found is not None
+        calls = (
+            "const g = {py: ['a', 'b']};"
+            "console.log(JSON.stringify([singleSites(['a', 'x'], g),"
+            " singleSites(['a', 'b', 'x'], g)]))"
+        )
+        out = subprocess.run(
+            [str(shutil.which("node")), "-e", found[0] + calls],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        # half a group: listed by itself; a whole group: its switch shows it
+        self.assertEqual(json.loads(out), [["a", "x"], ["x"]])
 
     def test_no_product_logos_ship(self) -> None:
         # A generic agent symbol is drawn in the page; no third-party logos.
