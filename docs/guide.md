@@ -1,0 +1,402 @@
+# User guide
+
+From a new project to a running agent, then every command, flag and setting.
+Run the commands in a terminal **on your computer**, in your project's folder.
+If `coopedup` isn't installed yet, follow
+[Install coopedup](../README.md#install-coopedup-once) first.
+You can also use it [without installing it](#without-installing-coopedup).
+
+1. [Without installing coopedup](#without-installing-coopedup)
+2. [Your first box, step by step](#your-first-box-step-by-step)
+3. [Choosing the rules](#choosing-the-rules)
+4. [The setup page](#the-setup-page)
+5. [Working with the agent](#working-with-the-agent)
+6. [Commands and flags](#commands-and-flags)
+7. [The config file](#the-config-file)
+8. [Where coopedup keeps things](#where-coopedup-keeps-things)
+9. [When something goes wrong](#when-something-goes-wrong)
+10. [Known limits](#known-limits)
+
+## Without installing coopedup
+
+Skip this if `coopedup --version` works. You need git, Docker and
+[uv](https://docs.astral.sh/uv/). Download coopedup once:
+
+```
+git clone git@github.com:LaRambla20/coopedup_python.git ~/coopedup
+```
+
+Then, in **your project's folder**, put `uv run --project ~/coopedup` in front
+of every command in this guide, and of every command coopedup tells you to run:
+
+| The guide says | You run |
+|---|---|
+| `coopedup gui` | `uv run --project ~/coopedup coopedup gui` |
+| `coopedup run -- -c` | `uv run --project ~/coopedup coopedup run -- -c` |
+
+This `--project` belongs to uv: it says where coopedup is. coopedup's own
+`--project`, which says where *your* project is, goes after the command's name;
+you don't need it when you are in your project's folder.
+
+To update: `git -C ~/coopedup pull`.
+
+## Your first box, step by step
+
+**1. Check your computer.** Fix every ❌ with the command it prints. ⚠️ lines
+don't stop you.
+
+```
+coopedup doctor
+```
+
+**2. Go to your project**, and look at what's in it. Lines starting with `!`
+are warnings: likely secrets, folders git ignores, folders over 1 GiB, links
+that lead outside.
+
+```
+cd /path/to/your/project
+coopedup scan
+```
+
+**3. Choose what the agent may use.** This opens a page in your browser; see
+[The setup page](#the-setup-page). Nothing is written until you save.
+
+```
+coopedup gui
+```
+
+When you've saved, click **Close**, or press Ctrl+C in the terminal.
+
+**4. Prove the box holds.** Type `write` when asked, so it can plant its test
+files (always removed). The first time takes a few minutes, because the box is
+built. There should be no ❌.
+
+```
+coopedup verify
+```
+
+**5. Start the agent.** The first time, Claude Code asks you to log in. The
+login is kept for this project only.
+
+```
+coopedup run
+```
+
+**6. Review the work.** When the agent stops, read any red lines: they list
+files that could run something on your computer later. Review the agent's
+changes (`git diff`) before you run its code outside the box.
+
+**7. Optional: share the box.** Commit `.coopedup/`, `.claude/settings.json`
+and `.gitattributes`, and your teammates get the same box.
+
+## Choosing the rules
+
+### Open or sealed
+
+| Mode | What has no rule is | Good for |
+|---|---|---|
+| **open** | read & write | Everyday work: you hide the few things that matter |
+| **sealed** (the default) | hidden | A project you haven't sorted yet: you open what the agent needs |
+
+In both modes the agent sees the **names** of hidden files and folders, never
+their contents, and it can create files at the top of the project.
+
+Sealed hides everything at the top, including `.git`. Give `.git` a read &
+write rule if the agent should use git. Its hooks and config stay locked, but
+the history becomes readable: see [Known limits](#known-limits).
+
+### The four states
+
+| State | In the config | The agent |
+|---|---|---|
+| Hidden | `hidden` | sees the name, with nothing behind it |
+| Read only | `read-only` | can look, not change |
+| Read & write | `read-write` | can change your real files |
+| Scratch | `scratch` | gets an empty folder to write in; **all of it is lost when the box stops**. Your real folder isn't touched. Folders only |
+
+### Patterns
+
+A rule covers the path it matches and everything below it. Paths start from
+the project's folder. `*` matches within one name, `**` matches any number of
+folders.
+
+| Pattern | Matches |
+|---|---|
+| `docs` | the folder `docs` |
+| `trials/*/msgs` | `trials/a/msgs`, `trials/b/msgs` |
+| `**/*.pem` | every `.pem` file, at any depth |
+
+Patterns are matched again at every start, so later matches are covered too.
+A pattern without `*` must exist, or the box refuses to start (a typo could
+leave the real path visible).
+
+**When rules overlap:** the one matching the deepest path wins; then the one
+with more names without wildcards; then the most restrictive (hidden, scratch,
+read only, read & write).
+
+### Files that are always locked 🔒
+
+Some files could make something run on your computer later, so they are never
+writable in the box: git hooks and config, `.claude/`, `.mcp.json`,
+`.vscode/`, `.idea/`, `.devcontainer/`, `.env`, `.envrc`, `.coopedup/` and a
+few more. They can still be **readable**: hide your `.env` yourself.
+
+`CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md` are locked too, unless you give
+that exact file a read & write rule (for `/init`, say). coopedup then prints
+what the agent changed in it after each run.
+
+### Links
+
+A link to a place outside the project leads nowhere in the box. For a link
+inside the project, put the rule on the real path.
+
+### Websites
+
+The box reaches only the sites the agent needs, plus the ones you add, over
+HTTPS. Write names without `https://` (`pypi.org`). Subdomains are separate
+names: add each one you need. Every site you add is a place data could go.
+
+**Web search and web fetch** run on the provider's servers, where your
+firewall can't see them. They are off unless you turn them on. MCP servers and
+claude.ai connectors are always off.
+
+### Secrets
+
+Add the **name** of an environment variable, never its value. coopedup takes
+the value from your terminal when the box starts, so set it in that terminal:
+
+```
+export GH_TOKEN="$(gh auth token)"
+coopedup run
+```
+
+The agent can read every secret you pass in. Passing secret *files* isn't
+supported yet.
+
+## The setup page
+
+`coopedup gui` opens it. Only this computer can, through the link with its
+token. It reads names and sizes, never your files' contents.
+
+1. **Welcome.** Shows the `doctor` checks. Choose open or sealed.
+2. **Your box.** Click a file or folder, then a state. "Same rule for every
+   one like this" turns it into a pattern and shows how many paths it matches.
+   Below are Websites (with ready-made groups for Python packages, npm and
+   GitHub) and Secrets. The key under the
+   picture explains every look and badge: ◆ something inside is handled
+   differently, ↗ a link, **New** added since the last run, ⚠ looks sensitive.
+3. **Review & save.** The box in plain words, the known limits, and the change
+   to each file. Save writes them.
+4. **Next steps.** The commands to copy.
+5. **Live.** Watch the running agent, or replay a past session.
+
+If the config can't be read, the page says why and starts from a fresh, safe
+setup. Saving replaces the old file, and you see the change first.
+
+## Working with the agent
+
+| You want to | Run |
+|---|---|
+| Start the agent | `coopedup run` |
+| Continue the last session | `coopedup run -- -c` |
+| Pass anything else to the agent | `coopedup run -- <its arguments>` |
+| Look around in the box yourself | `coopedup run --shell`, then `exit` |
+| Run one command in the box | `coopedup exec -- npm test` |
+| Change what the agent can see | `coopedup gui`, then `coopedup verify` |
+
+A change to the rules applies from the **next** start.
+
+### The live view
+
+`coopedup run` prints a link: "watch the agent live at …". It shows the files
+the agent touches, the tools it uses and the websites it looks up.
+
+- Tiles flash green when something is used, dashed red when the agent hits a
+  wall. Click a tile to see only its events.
+- **Only things that hit a wall** filters the timeline.
+- **Allow next time** adds a blocked website; **Open in the box editor** takes
+  you to a file's rule. Save, then start the agent again.
+- "seen by coopedup" was observed from outside the agent; "reported by the
+  agent" is what the agent's tools said.
+
+It is for awareness: the box is what protects you.
+
+### New files since the last run
+
+Files and folders you add **while the box is stopped** are hidden from the
+agent until you decide. (In sealed mode, the top level is hidden anyway.)
+`coopedup run` lists them, opens the page and waits:
+
+- make them visible or give them a rule, then click **Save and start the
+  agent**; or
+- type `start` in the terminal to start with them hidden.
+
+With `--no-gui`, in `exec`, or without a terminal, it doesn't wait: they are
+just hidden. Over 300 new items, the box refuses to start until you look at
+them in `coopedup gui`. Files the agent makes are never "new".
+
+### What the box keeps
+
+| What | When the box stops |
+|---|---|
+| Changes in read & write paths | kept: they are your real files |
+| The agent's login and past conversations | kept, per project |
+| Scratch folders, `/tmp`, the home folder | lost |
+| Packages installed outside the project | lost (install in the project, e.g. a `.venv`) |
+
+The box's system files are read-only and there is no `sudo`, so `apt install`
+doesn't work in it. From your git settings, the box gets only your name and
+email. It doesn't get your `~/.claude` or SSH keys.
+
+## Commands and flags
+
+`coopedup --help` and `coopedup <command> --help` show a short version of
+this. `coopedup --version` prints the version.
+
+Every command except `doctor` takes **`--project <folder>`**: the project to
+work on, instead of the current folder. It goes before any `--`.
+
+### `coopedup doctor`
+
+Checks Docker, git, your user id and the file-watch limit, and prints the fix
+for each problem. No flags. Ends with code 1 if something required fails.
+
+### `coopedup scan`
+
+Lists the top level of the project, and deeper items with warnings. Changes
+nothing.
+
+### `coopedup gui`
+
+Opens the setup page. Stop it with **Close** or Ctrl+C.
+
+| Flag | What it does |
+|---|---|
+| `--no-browser` | only prints the link |
+
+### `coopedup generate`
+
+Writes the box's files from `.coopedup/config.json`, after showing the change
+and asking you to type `write`. Without a config it creates a safe one (sealed,
+nothing open). You need it after editing the config by hand, or after updating
+coopedup; the page does it for you when you save.
+
+| Flag | What it does |
+|---|---|
+| `--dry-run` | only shows the change |
+| `--yes` | writes without asking (needed in scripts) |
+
+### `coopedup run [-- agent arguments]`
+
+Starts the agent in the box. Everything after `--` goes to the agent.
+
+| Flag | What it does |
+|---|---|
+| `--shell` | a plain shell in the box, no agent (takes no agent arguments) |
+| `--no-gui` | no live page, and no waiting for new items |
+
+Example, from another folder: `coopedup run --project ~/work/app -- -c`
+
+### `coopedup exec -- <command>`
+
+Runs one command in the box, without the agent or a live page. For pipes and
+`&&`, use a shell: `coopedup exec -- bash -c "npm ci && npm test"`
+
+### `coopedup verify`
+
+Plants a random test string in every hidden and scratch folder, searches the
+whole box for it, and tries to escape: writing to locked files, reaching
+blocked websites, getting admin rights. Also checks git history and hard
+links. Each line is ✅ passed, ❌ failed, ⚠️ worth a look or ⏭️ skipped. Ends
+with code 1 if anything failed. If you don't type `write`, the search is
+skipped and the rest still runs.
+
+| Flag | What it does |
+|---|---|
+| `--yes` | allows the test files without asking |
+
+Run it after each change of rules. It may need the secrets you listed set in
+your terminal, like `run`.
+
+## The config file
+
+`.coopedup/config.json`. The page writes it for you; you can also edit it and
+run `coopedup generate`. All keys are required, except `note`.
+
+```json
+{
+  "version": 1,
+  "agent": "claude-code",
+  "mode": "sealed",
+  "paths": [
+    { "pattern": "src", "access": "read-write" },
+    { "pattern": "docs", "access": "read-only", "note": "reference only" },
+    { "pattern": "results", "access": "scratch" }
+  ],
+  "network": { "allow": ["pypi.org", "files.pythonhosted.org"], "serverSideTools": false },
+  "secrets": { "env": ["GH_TOKEN"], "files": [] }
+}
+```
+
+| Key | Values |
+|---|---|
+| `version` | `1` |
+| `agent` | `claude-code` (the only one for now) |
+| `mode` | `open` or `sealed` |
+| `paths` | rules: `pattern`, `access` (`hidden`, `scratch`, `read-only`, `read-write`), optional `note` |
+| `network.allow` | extra websites; the agent's own are always added |
+| `network.serverSideTools` | `true` allows web search and web fetch |
+| `secrets.env` | variable names |
+| `secrets.files` | must be `[]` for now |
+
+## Where coopedup keeps things
+
+- **In your project**, only: `.coopedup/` (config, generated files, a README
+  about this box), deny rules in `.claude/settings.json`, one line in
+  `.gitattributes`. Don't edit `.coopedup/generated/`.
+- **In `~/.local/state/coopedup/<project>/`** (or under `$XDG_STATE_HOME`):
+  past sessions, `verify` reports, the list of known file names. Nothing
+  deletes old sessions; you can.
+- **In Docker:** one image per project (older ones are removed) and one login
+  volume. `docker volume ls --filter name=coopedup-claude-code` lists the
+  volumes. Removing one forgets that login and its past conversations.
+
+Moving or renaming the project makes it a new one to coopedup: you log in
+again, and past sessions don't show.
+
+## When something goes wrong
+
+coopedup doesn't start the box if anything looks wrong.
+
+| Message | What to do |
+|---|---|
+| `no .coopedup/config.json yet` | `coopedup gui` |
+| `these files don't match the config` | `coopedup generate` |
+| `… is not in the project` | fix or remove that rule |
+| `secret … is not set in your environment` | `export` it in this terminal, or remove it from the config |
+| `… is a link to …` | put the rule on the real path |
+| `'scratch' works only on folders` | use another state for that file |
+| `… new items since the last run: too many` | review them in `coopedup gui` |
+| `Docker is not installed`, or Docker errors | `coopedup doctor` |
+| `the image build failed` | read the lines above it; check your internet connection |
+| the agent can't reach a website | the live view shows blocked names: **Allow next time**, save, start again |
+| `not in git history` fails in `verify` | the file was committed once: hide `.git`, or clean the history |
+
+## Known limits
+
+- **Git history.** A hidden file that was ever committed can be read from
+  `.git`, if `.git` is in the box. `verify` checks this.
+- **Code the agent writes** runs when *you* run it (`make`, `npm test`, …).
+  Review it first.
+- **Files you add while the box runs** are visible at once. Add confidential
+  files while it's stopped.
+- **Shared addresses.** The firewall allows the addresses of the sites you
+  chose, and other sites can share them.
+- **Addresses are looked up once, at start.** If an allowed site stops
+  answering in a long session, start the box again.
+- **No memory limit.** A runaway program in the box can use up your
+  computer's memory.
+- **The agent's own logs** contain whatever it read.
+- **Direct connections** to a blocked IP address, with no name, are blocked
+  but not shown in the live view.
+- **Linux and Claude Code only**, for now.

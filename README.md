@@ -25,6 +25,9 @@ yourself, `coopedup verify` hides fake secrets and searches the box for them.
 
 ## Getting started
 
+The short version is below. The [user guide](docs/guide.md) covers every
+command, flag and setting.
+
 ### What you need
 
 - **Linux** (Ubuntu is tested). Windows and macOS come later.
@@ -161,23 +164,28 @@ change to every file before anything is written.
 
 ## Development
 
-```
-uv sync
-make test
-make lint
-make test-integration   # needs Docker
-```
+This section is for people who want to change coopedup's own code. If you
+only want to use coopedup, you don't need it: see
+[Getting started](#getting-started).
 
-Run coopedup from this checkout without installing it. `--project` points
-it at any project folder, so you don't need to be in that folder:
+Run these in the coopedup folder (the one you cloned).
 
-```
-uv run coopedup gui --project /path/to/your/project
-```
+1. **Set up, once.** Downloads the tools and packages the code needs into
+   `.venv`, without touching the rest of your computer:
+   ```
+   uv sync
+   ```
+2. **Install coopedup in editable mode, once.** The normal install makes a
+   copy of the code; this one points the `coopedup` command at this folder,
+   so each change you make works at once, with no reinstall:
+   ```
+   uv tool install --editable .
+   ```
+3. **Check your changes.**
 
-Or install it so the `coopedup` command always runs the code in this
-folder, with no reinstall after changes:
-
-```
-uv tool install --editable ~/coopedup
-```
+   | Run | What it does |
+   |---|---|
+   | `make test` | runs the unit tests; they don't start any box |
+   | `make lint` | checks the code's style and types, and the shell scripts |
+   | `make golden` | rewrites the expected output in `tests/golden/`, after you change what coopedup generates on purpose; review the diff |
+   | `make test-integration` | starts real boxes and tests them (needs Docker, takes longer) |
