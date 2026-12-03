@@ -174,12 +174,13 @@ function render() {
   steps.replaceChildren(...STEPS.map((name, i) => h("button", {
     class: i === S.step ? "current" : null,
     disabled: !S.data || (i === 3 && !S.saved) || (i === 4 && !S.data.sessions.length && !S.data.live),
-    onclick: () => { S.step = i; render(); },
+    onclick: () => { S.step = i; setMenu(false); render(); },
   }, `${i + 1}. ${name}`)));
   if (S.data) { // only the folder name: screenshots shouldn't show your home path
     const project = document.getElementById("project");
     project.textContent = baseName(S.data.project);
     project.title = S.data.project;
+    document.title = `coopedup: ${baseName(S.data.project)}`; // small screens hide the name above
   }
   const close = document.getElementById("close");
   const armed = closeArmed(); // before the banner: it may clear its notice
@@ -228,6 +229,20 @@ function restore(app, keep) {
   el.focus({ preventScroll: true });
   if (keep.caret !== null) el.setSelectionRange(keep.caret, keep.caret);
 }
+
+// On a phone the steps are a full-screen sheet under the top bar (style.css)
+function setMenu(open) {
+  const menu = document.getElementById("menu");
+  document.body.classList.toggle("menu-open", open);
+  menu.setAttribute("aria-expanded", String(open));
+  menu.textContent = open ? "✕" : "☰";
+  menu.setAttribute("aria-label", open ? "Close menu" : "Menu");
+  for (const id of ["app", "banner"]) document.getElementById(id).inert = open;
+  document.querySelector("footer").inert = open;
+}
+
+// Text with a place to break after each "/", so paths don't break mid-word
+const breakable = (path) => path.split(/(?<=\/)/).flatMap((part, i) => (i ? [h("wbr"), part] : [part]));
 
 // Activate with Enter or Space, like a button
 const onEnter = (fn) => (ev) => {
@@ -445,6 +460,7 @@ const STATE_COLORS = {
   "read-only": ["#eff6ff", "#3b82f6"], "read-write": ["#ecfdf5", "#10b981"],
   "scratch": ["#fffbeb", "#f59e0b"], "hidden": ["#d1d5db", "#6b7280"], "out": ["#ffffff", "#d1d5db"],
 };
+const NARROW = matchMedia("(max-width: 600px)"); // also in style.css
 const AVATAR = "#8b5cf6";
 
 // The box drawn as an app window: the agent in its title bar, what it can use
@@ -458,14 +474,27 @@ function picture() {
   const outside = shown.filter(away);
   const domains = S.preview ? S.preview.domains : S.data.requiredDomains;
   const sealed = S.config.mode === "sealed";
-  const cell = { w: 186, h: 30, gap: 9 };
+  // On a phone: two columns in a picture about as wide as the screen, so the
+  // text keeps its size instead of shrinking with the picture.
+  const narrow = NARROW.matches;
+  const width = narrow ? 340 : 640;
+  const cols = narrow ? 2 : 3;
+  const edge = narrow ? 4 : 16;
+  const pad = narrow ? 12 : 16;
+  const cell = { w: 0, h: 30, gap: 9 };
+  cell.w = Math.floor((width - 2 * edge - 2 * pad - (cols - 1) * cell.gap) / cols);
+  const caption = narrow
+    ? ["Out of reach: grey is hidden (the agent sees the", "name, never the contents); white is a link that", "leads nowhere"]
+    : ["Out of reach: grey is hidden (the agent sees the name, never the contents); white is a link that leads nowhere"];
+  const under = (caption.length - 1) * 15; // extra room for the caption's lines
   const step = cell.h + cell.gap;
-  const box = { x: 16, y: 104, w: 608, h: 64 + Math.max(Math.ceil(inside.length / 3), 2) * step + 40 };
-  const side = { x: 16, y: box.y + box.h + 20, w: 608, h: 48 + Math.max(Math.ceil(outside.length / 3), 1) * step };
+  const box = { x: edge, y: 104, w: width - 2 * edge, h: 64 + Math.max(Math.ceil(inside.length / cols), 2) * step + 40 };
+  const side = { x: edge, y: box.y + box.h + 20, w: box.w, h: 48 + under + Math.max(Math.ceil(outside.length / cols), 1) * step };
   const items = [];
 
   // The internet, and the one way to it: HTTPS to the allowed websites
-  const net = { x: box.x + box.w / 2 - 100, y: 16, w: 200, h: 40 };
+  const netW = narrow ? 120 : 200;
+  const net = { x: box.x + box.w / 2 - netW / 2, y: 16, w: netW, h: 40 };
   items.push(
     s("line", { x1: box.x + box.w / 2, y1: net.y + net.h, x2: box.x + box.w / 2, y2: box.y, stroke: "#10b981", "stroke-width": 2 }),
     s("rect", { x: box.x + box.w / 2 - 30, y: 66, width: 60, height: 20, rx: 10, fill: "#ecfdf5", stroke: "#a7f3d0" }),
@@ -473,13 +502,14 @@ function picture() {
     s("rect", { x: net.x, y: net.y, width: net.w, height: net.h, rx: 20, fill: "#fff", stroke: "#e5e7eb" }),
     globe(net.x + 22, net.y + 20),
     s("text", { x: net.x + 40, y: net.y + 25, class: "label-strong" }, "Internet"),
-    s("text", { x: net.x + net.w + 12, y: net.y + 25, class: "label-muted" },
+    s("text", { x: narrow ? box.x + box.w / 2 + 38 : net.x + net.w + 12, y: narrow ? 80 : net.y + 25, class: "label-muted" },
       `${domains.length} website${domains.length === 1 ? "" : "s"} allowed`));
   if (S.config.network.serverSideTools) {
     items.push(s("path", {
-      d: `M${box.x + 40} ${box.y} V${net.y + net.h / 2} H${net.x}`,
+      d: `M${box.x + (narrow ? 20 : 40)} ${box.y} V${net.y + net.h / 2} H${net.x}`,
       fill: "none", stroke: "#f59e0b", "stroke-width": 2, "stroke-dasharray": "6 4",
-    }), s("text", { x: box.x + 48, y: 92, fill: "#92400e" }, "web search: around the box"));
+    }), ...(narrow ? ["web search:", "around the box"] : ["web search: around the box"]).map((line, i, all) =>
+      s("text", { x: box.x + (narrow ? 26 : 48), y: 92 - (all.length - 1 - i) * 15, fill: "#92400e" }, line)));
   }
 
   // The window: shadow, frame, title bar with the agent
@@ -495,8 +525,8 @@ function picture() {
 
   // Inside: three columns of cells
   const grid = (list, x, y) => list.forEach((entry, i) => items.push(tile(entry,
-    x + (i % 3) * (cell.w + cell.gap), y + Math.floor(i / 3) * step, cell)));
-  grid(inside, box.x + 16, box.y + 72);
+    x + (i % cols) * (cell.w + cell.gap), y + Math.floor(i / cols) * step, cell)));
+  grid(inside, box.x + pad, box.y + 72);
   if (!inside.length) {
     items.push(s("text", { x: box.x + box.w / 2, y: box.y + 110, "text-anchor": "middle", class: "label-muted" },
       "Nothing is open yet: click a file or folder."));
@@ -504,27 +534,29 @@ function picture() {
 
   // The window's bottom line: secrets passed in
   const keys = S.config.secrets.env;
+  const names = `Secrets passed in: ${keys.join(", ")}`;
+  const fits = names.length * 6.8 < box.w - 2 * pad; // else only how many
   items.push(
     s("line", { x1: box.x, y1: box.y + box.h - 34, x2: box.x + box.w, y2: box.y + box.h - 34, stroke: "#f3f4f6" }),
-    s("text", { x: box.x + 16, y: box.y + box.h - 13, class: "label-muted" },
-      keys.length ? `Secrets passed in: ${keys.join(", ")}` : "No secrets passed in"));
+    s("text", { x: box.x + pad, y: box.y + box.h - 13, class: "label-muted" },
+      !keys.length ? "No secrets passed in" : fits ? names : `${keys.length} secret${keys.length === 1 ? "" : "s"} passed in`));
 
   // Out of reach: hidden, and not in the box
   items.push(
     s("rect", { x: side.x, y: side.y, width: side.w, height: side.h, rx: 12, fill: "#e5e7eb", opacity: .55 }),
-    s("text", { x: side.x + 16, y: side.y + 26, class: "label-caption", fill: "#374151" }, "Out of reach: grey is hidden (the agent sees the name, never the contents); white is a link that leads nowhere"));
-  grid(outside, side.x + 16, side.y + 40);
+    ...caption.map((line, i) => s("text", { x: side.x + pad, y: side.y + 26 + i * 15, class: "label-caption", fill: "#374151" }, line)));
+  grid(outside, side.x + pad, side.y + 40 + under);
   if (!outside.length) {
-    items.push(s("text", { x: side.x + 16, y: side.y + 60, class: "label-muted" },
-      "Nothing: the agent can use everything shown above."));
+    items.push(s("text", { x: side.x + pad, y: side.y + 60 + under, fill: "#374151" },
+      narrow ? "Nothing: the agent can use all of the above." : "Nothing: the agent can use everything shown above."));
   }
 
   const height = side.y + side.h + (top.length > shown.length ? 32 : 12);
   if (top.length > shown.length) {
-    items.push(s("text", { x: 320, y: height - 10, "text-anchor": "middle", class: "label-muted" },
+    items.push(s("text", { x: width / 2, y: height - 10, "text-anchor": "middle", class: "label-muted" },
       `+${top.length - shown.length} more in the list`));
   }
-  return s("svg", { viewBox: `0 0 640 ${height}`, role: "img", "aria-label": "The box, its files and the internet" }, items);
+  return s("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": "The box, its files and the internet" }, items);
 }
 
 // One top-level file or folder: a cell with its state's bar, like an event
@@ -700,7 +732,7 @@ function details() {
   const isDir = entry.kind === "dir" || (entry.kind === "symlink" && !entry.outside);
   const choices = ["hidden", "read-only", "read-write", "scratch"];
   return h("div", {},
-    h("h2", {}, h("code", {}, entry.path)),
+    h("h2", {}, h("code", {}, breakable(entry.path))),
     h("p", { class: "muted small" }, `${entry.kind}, ${size(entry.size)}`,
       entry.gitignored ? ", ignored by git" : ""),
     entry.kind === "symlink" ? h("p", {}, "↗ A link to ", h("code", {}, entry.link_target),
@@ -761,8 +793,8 @@ function wildcards(entry, own) {
   return h("div", {},
     h("h2", {}, "Same rule for every one like this"),
     own ? null : h("p", { class: "muted small" }, "Choose a state above first."),
-    patterns.map((p) => h("div", { class: "domain" },
-      h("span", {}, h("code", {}, p), " ", h("span", { class: "muted small" },
+    patterns.map((p) => h("div", { class: "domain pattern" },
+      h("span", {}, h("code", {}, breakable(p)), " ", h("span", { class: "muted small" },
         p in S.counts ? `matches ${S.counts[p]} now` : "…")),
       h("button", { disabled: !own || ruleFor(p), onclick: () => setRule(p, own.access) },
         ruleFor(p) ? "in use" : "use"))));
@@ -1017,6 +1049,7 @@ function closeArmed() { // called by render; drops the question once nothing is 
 // Choices live only in this page until saved: the first Close asks, in the
 // page (no browser dialog), the second one stops.
 function onClose() {
+  setMenu(false); // so the question below can be seen
   if (unsaved() && !closeAsked) {
     closeAsked = true;
     S.notice = UNSAVED;
@@ -1073,6 +1106,15 @@ function goLive(session) {
 // ---------- start ----------
 
 document.getElementById("close").addEventListener("click", onClose);
+document.getElementById("menu").addEventListener("click", () => setMenu(!document.body.classList.contains("menu-open")));
+document.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Escape" || !document.body.classList.contains("menu-open")) return;
+  setMenu(false);
+  document.getElementById("menu").focus();
+});
+matchMedia("(max-width: 767px)").addEventListener("change", () => setMenu(false));
+NARROW.addEventListener("change", () => render());
+setMenu(false);
 watchServer();
 
 (async () => {

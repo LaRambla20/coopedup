@@ -11,6 +11,11 @@
 - Fixes: a flash also outlined the ◆ badge; checkboxes had different sizes;
   Add and "Read & write" wrapped; small text under the live counts was
   squeezed; the browser's request for an icon gave an error.
+- Small screens: the top bar is one row everywhere (on a phone the steps open
+  from a menu button), and the picture has two columns on a phone, so its
+  text stays readable.
+- Readability: long paths break after a "/", and text on grey or red
+  backgrounds and the marks on the status dots have more contrast.
 
 ## Phase 5b: one box model, and new items wait for a decision
 
