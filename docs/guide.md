@@ -87,7 +87,8 @@ files that could run something on your computer later. Review the agent's
 changes (`git diff`) before you run its code outside the box.
 
 **7. Optional: share the box.** Commit `.coopedup/`, `.claude/settings.json`
-and `.gitattributes`, and your teammates get the same box.
+and `.gitattributes`, and your teammates get the same box. They open
+`coopedup gui` and save once before their first run.
 
 ## Choosing the rules
 
@@ -187,8 +188,10 @@ token. It reads names and sizes, never your files' contents.
    an arrow for a link, a padlock for a locked file, **New** added since the
    last run, a warning triangle for what looks sensitive. Blue is read only,
    orange read & write, dashed teal scratch, grey hidden.
-3. **Review & save.** The box in plain words, the known limits, and the change
-   to each file. Save writes them.
+3. **Review.** What the agent can see, the box in plain words, the known limits,
+   and the change to each file. Then one button: **Save** in `coopedup gui`,
+   **Save and start the agent** when `coopedup run` opened the page (**Start the
+   agent** if nothing changes; “shell” with `--shell`).
 4. **Next steps.** The commands to copy.
 
 The **Live** tab, next to the steps, shows the running agent or replays a past
@@ -231,18 +234,28 @@ Files and folders you add **while the box is stopped** are hidden from the
 agent until you decide. (In sealed mode, the top level is hidden anyway.)
 `coopedup run` lists them, opens the page and waits:
 
-- make them visible or give them a rule, then click **Save and start the
-  agent**; or
+- make them visible or give them a rule, then click **Review** and **Save and
+  start the agent**; or
 - type `start` in the terminal to start with them hidden.
+
+**Close** on the page gives up: the box doesn't start.
 
 With `--no-gui`, in `exec`, or without a terminal, it doesn't wait: they are
 just hidden. Over 300 new items, the box refuses to start until you look at
 them in `coopedup gui`. Files the agent makes are never "new".
 
 **This is a safety net, not a rule.** It depends on a list in coopedup's state
-folder. If you delete that list, or move or rename the project, the next run
-takes everything as seen, and undecided items become visible. Give every
-confidential file a **Hidden** rule.
+folder. Give every confidential file a **Hidden** rule.
+
+### No record of the project
+
+The list is first made when you save on the setup page. Without it (the
+project was moved, renamed or cloned, or the list was deleted or damaged),
+coopedup can't know which items were undecided. `coopedup run` then opens the
+page and waits: check what the agent will see, hide what it shouldn't, and
+click **Review**, then **Save and start the agent**. Typing `start` doesn't work here.
+`run --no-gui`, `exec` and `verify`, or any run without a terminal, refuse to
+start: use `coopedup gui` and save, even if nothing changed.
 
 ### Working with hidden data
 
@@ -436,7 +449,7 @@ run `coopedup generate`. All keys are required, except `note`.
   volumes. Removing one forgets that login and its past conversations.
 
 Moving or renaming the project makes it a new one to coopedup: you log in
-again, and past sessions don't show.
+again, past sessions don't show, and you check it on the page once.
 
 ## When something goes wrong
 
@@ -450,7 +463,7 @@ coopedup doesn't start the box if anything looks wrong.
 | `secret … is not set in your environment` | `export` it in this terminal, or remove it from the config |
 | `… is a link to …` | put the rule on the real path |
 | `'scratch' works only on folders` | use another state for that file |
-| `the list of files you've seen is damaged` | give every confidential path a **Hidden** rule, then delete the file it names |
+| `no record of the files you've seen here` | `coopedup gui`, check what the agent will see, save |
 | `canary not found…` is skipped in `verify` | nothing to test: you have no hidden or scratch folder. The `hidden: …` lines still check files |
 | `… new items since the last run: too many` | review them in `coopedup gui` |
 | `Docker is not installed`, or Docker errors | `coopedup doctor` |

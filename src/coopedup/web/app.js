@@ -7,7 +7,7 @@
 const TOKEN = new URLSearchParams(location.search).get("token") || "";
 history.replaceState(null, "", "/"); // keep the token out of the address bar
 
-const STEPS = ["Welcome", "Your box", "Review & save", "Next steps", "Live"];
+const STEPS = ["Welcome", "Your box", "Review", "Next steps", "Live"];
 const AGENTS = { "claude-code": "Claude Code", "codex": "Codex" };
 const LOOK = {
   "hidden": { name: "Hidden", short: "hidden", words: "The agent sees the name, but an empty place behind it: a solid wall." },
@@ -188,6 +188,8 @@ function stateOf(path) {
 
 // ---------- layout ----------
 
+let drawn = 0; // the step on screen
+
 function render() {
   const steps = document.getElementById("steps");
   steps.replaceChildren(...STEPS.map((name, i) => h("button", {
@@ -223,6 +225,8 @@ function render() {
     app.replaceChildren([welcome, mainScreen, review, nextSteps, liveScreen][S.step]());
   }
   restore(app, keep);
+  if (S.step !== drawn) scrollTo(0, 0); // a new screen starts at its top
+  drawn = S.step;
 }
 
 const keyOf = (el) => el.dataset.key || `${el.tagName}|${el.getAttribute("aria-label") || ""}|${el.textContent.trim()}`;
@@ -343,6 +347,7 @@ function mainScreen() {
         class: S.config.mode === mode ? "current" : null, "aria-pressed": String(S.config.mode === mode),
         "data-key": `switch:${mode}`, onclick: () => { S.config.mode = mode; changed(); },
       }, mode === "sealed" ? "Sealed" : "Open")))),
+    unreviewedCard(),
     newItemsCard(),
     instructionsCard(),
     h("div", { class: "layout" },
@@ -352,13 +357,22 @@ function mainScreen() {
         h("div", { class: "panels" }, cloudPanel(), keysPanel())),
       h("div", { class: "card" }, details())),
     h("div", { class: "row actions" },
-      startButton(),
-      h("button", { class: S.data.canStart ? null : "primary", disabled: !!S.error, onclick: () => { S.step = 2; render(); } }, "Review & save")));
+      h("button", { class: "primary", "data-key": "review", disabled: !!S.error, onclick: () => { S.step = 2; render(); } }, "Review")));
+}
+
+// No list of seen files, though there is a config: nothing tells what was new
+function unreviewedCard() {
+  if (!S.data.unreviewed || !S.data.configExists) return null;
+  return h("div", { class: "card new-items" },
+    h("h2", {}, "No record of this project"),
+    h("p", { class: "small" }, "It was moved or copied, or coopedup's record of it was deleted or damaged. Items that were hidden because they were new are not hidden anymore. Check below what the agent will see, hide what it shouldn't, then click Review."));
 }
 
 // Items added since the last run, outside the box: hidden until decided.
+const undecided = () => S.data.new.filter((p) => !S.visible.has(p) && !ruleFor(p));
+
 function newItemsCard() {
-  const items = S.data.new.filter((p) => !S.visible.has(p) && !ruleFor(p));
+  const items = undecided();
   if (!items.length) return null;
   return h("div", { class: "card new-items" },
     h("div", { class: "row" },
@@ -383,20 +397,28 @@ function instructionsCard() {
         "Make read only")));
 }
 
-// Shown when `coopedup run` opened this page and is waiting for it
-function startButton() {
-  if (!S.data.canStart) return null;
-  return h("button", { class: "primary", "data-key": "start", disabled: !!S.error || !S.preview, onclick: doStart }, "Save and start the agent");
+// The one button that finishes the review: start, when `coopedup run` opened
+// this page and is waiting for it; else save
+function finishButton() {
+  if (S.starting) return null;
+  const off = !!S.error || !S.preview;
+  if (!S.data.canStart) return h("button", { class: "primary", "data-key": "save", disabled: off, onclick: doSave }, "Save");
+  const saves = S.data.unreviewed || S.visible.size || (S.preview && S.preview.changed.length);
+  return h("button", { class: "primary", "data-key": "start", disabled: off, onclick: doStart },
+    `${saves ? "Save and start" : "Start"} the ${S.data.starts}`);
 }
 
 async function doStart() {
+  S.starting = true; // no second click
+  render();
   const result = await api("/api/start", body());
-  if (result.error) { S.error = result.error; render(); return; }
+  if (result.error) { S.starting = false; S.error = result.error; render(); return; }
   S.savedConfig = JSON.stringify(S.config);
   S.visible.clear();
   S.data.new = result.new;
+  S.data.unreviewed = false;
   S.data.canStart = false;
-  S.notice = "Starting the agent in your terminal… this page turns into the live view.";
+  S.notice = `Starting the ${S.data.starts}… look at your terminal. This page turns into the live view.`;
   render();
 }
 
@@ -823,14 +845,22 @@ function wildcards(entry, own) {
         ruleFor(p) ? "In use" : "Use this rule"))));
 }
 
-// ---------- 3. review & save ----------
+// ---------- 3. review ----------
+
+// Short list of names, as code
+const names = (paths) => paths.slice(0, 20).flatMap((p, i) => [i ? ", " : "", h("code", {}, p)])
+  .concat(paths.length > 20 ? [` and ${paths.length - 20} more`] : []);
+
 
 function review() {
   const c = S.config;
   const words = S.data.accessWords;
   const preview = S.preview;
+  const seen = S.data.entries.filter((e) => !e.path.includes("/")
+    && ["read-write", "read-only"].includes(stateOf(e.path).look)).map((e) => e.path);
+  const waiting = undecided();
   return h("div", { class: "stack narrow" },
-    h("div", {}, h("h1", {}, "Review & save"),
+    h("div", {}, h("h1", {}, "Review"),
       h("p", { class: "lead" }, "What the box will be, in plain words, and every file that will change.")),
     h("div", { class: "card" },
       h("h2", {}, "In plain words"),
@@ -838,8 +868,9 @@ function review() {
         h("li", {}, c.mode === "sealed"
           ? "Sealed: everything at the top of the project is hidden, except what is opened below."
           : "Open: the whole project is in the box, except what is hidden below."),
+        seen.length ? h("li", {}, "Visible at the top of the project: ", ...names(seen), ".") : null,
         h("li", {}, "The agent sees the names of hidden files and folders, never what's inside them."),
-        S.data.new.length - S.visible.size > 0 ? h("li", {}, `${count(S.data.new.length - S.visible.size, "item")} added since the last run ${S.data.new.length - S.visible.size === 1 ? "stays" : "stay"} hidden until you decide.`) : null,
+        waiting.length ? h("li", {}, `${count(waiting.length, "item")} added since the last run ${waiting.length === 1 ? "stays" : "stay"} hidden until you decide: `, ...names(waiting), ".") : null,
         c.paths.map((r) => h("li", {}, h("code", {}, r.pattern), `: ${plain(words[r.access])}.`)),
         h("li", {}, `It can reach ${preview ? count(preview.domains.length, "website") : "? websites"}, over HTTPS only.`),
         h("li", {}, c.network.serverSideTools ? "Web search and fetch are allowed (outside your firewall)." : "Web search and fetch are blocked."),
@@ -860,8 +891,7 @@ function review() {
       preview && preview.diff ? diffView(preview.diff) : null),
     h("div", { class: "row" },
       h("button", { onclick: () => { S.step = 1; render(); } }, "Back"),
-      h("button", { class: S.data.canStart ? null : "primary", disabled: !!S.error || !preview, onclick: doSave }, "Save these files"),
-      startButton()));
+      finishButton()));
 }
 
 // The diff with added lines green and removed lines red (text only, no HTML)
@@ -876,6 +906,7 @@ async function doSave() {
   if (result.error) { S.error = result.error; render(); return; }
   S.visible.clear();
   S.data.new = result.new;
+  S.data.unreviewed = false;
   S.saved = result.written;
   S.savedConfig = JSON.stringify(S.config);
   S.notice = null;
@@ -1059,7 +1090,7 @@ let pinger = null;
 let stopped = false;
 let closeAsked = false;
 
-const UNSAVED = "Your choices aren't saved yet. Click “Close without saving” to stop anyway, or go to Review & save.";
+const UNSAVED = "Your choices aren't saved yet. Click “Close without saving” to stop anyway, or go to Review.";
 const unsaved = () => !!S.config && (JSON.stringify(S.config) !== S.savedConfig || S.visible.size > 0);
 function closeArmed() { // called by render; drops the question once nothing is unsaved
   if (closeAsked && !unsaved()) {
@@ -1119,7 +1150,7 @@ function watchServer() {
 // `coopedup run` started the agent: this page becomes its live view
 function goLive(session) {
   S.data.live = session;
-  S.data.canStart = false;
+  S.data.canStart = S.starting = false;
   S.notice = null;
   S.step = 4;
   openSession(session);

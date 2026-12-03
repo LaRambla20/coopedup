@@ -281,6 +281,33 @@ class GuiTest(PageCase):
         self.assertIn("error", self.json("POST", "/api/expand", ["/etc"]))
 
 
+class UnreviewedTest(PageCase):
+    """No list of seen files: saving on the page is the user's look at it."""
+
+    def test_saving_records_only_what_the_page_showed(self) -> None:
+        config = Config(mode="open", paths=(PathRule("results", "hidden"),))
+        self.assertTrue(self.json("GET", "/api/state")["unreviewed"])
+        (self.root / "late.txt").write_text("x\n")  # after the page loaded
+        self.assertIsNone(known.load(self.server.state))  # looking isn't saving
+        self.json("POST", "/api/save", {"config": config.to_dict(), "visible": []})
+        seen = known.load(self.server.state)
+        assert seen is not None
+        self.assertIn("src/sub/util.py", seen)
+        self.assertIn("results/", seen)
+        self.assertNotIn("late.txt", seen)
+        state = self.json("GET", "/api/state")
+        self.assertFalse(state["unreviewed"])
+        self.assertEqual(state["new"], ["late.txt"])
+
+    def test_a_damaged_list_is_replaced_on_save(self) -> None:
+        self.server.state.mkdir(parents=True)
+        (self.server.state / known.FILE).write_text("{not json")
+        self.assertTrue(self.json("GET", "/api/state")["unreviewed"])
+        body = {"config": Config(mode="open").to_dict(), "visible": []}
+        self.json("POST", "/api/save", body)
+        self.assertIsNotNone(known.load(self.server.state))
+
+
 class NewItemsTest(PageCase):
     """Items added since the last run: hidden until decided on the page."""
 

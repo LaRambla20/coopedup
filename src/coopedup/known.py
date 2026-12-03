@@ -5,7 +5,10 @@ only, never contents: rule 7; outside the project: rule 8). An item that is
 not on the list was added outside a box run: by the user, a download or a
 `git pull`. Until the user decides, such an item is hidden in the box.
 
-The list is written the first time, and at the end of every run (so files
+The list is first written when the user saves on the page, which showed them
+the whole project. Without a list (new or moved project, list deleted or
+damaged) nothing tells which items were undecided, so no box starts until
+then. It's written again at the end of every run (so files
 the agent made are not "new" next time). Folders the box hides or replaces
 are listed by name only, plus a "name/" mark: what's inside them is
 unreachable anyway, and when the user opens one later, opening it is the
@@ -26,6 +29,21 @@ from coopedup.patterns import Plan, PlanError
 # agent could use one to slip a fake entry into the list.
 FILE = "known.json"
 LIMIT = 300  # more new items than this: review them on the page first
+
+
+class Unreviewed(PlanError):
+    """There is no list: the user must look at the project on the page."""
+
+
+def require(state: Path) -> set[str]:
+    seen = load(state)
+    if seen is None:
+        raise Unreviewed(
+            "no record of the files you've seen here: the project is new or was\n"
+            "  moved, or the record was deleted or damaged. Check what the agent will\n"
+            "  see in 'coopedup gui', and save there"
+        )
+    return seen
 
 
 def listing(root: Path, plan: Plan) -> set[str]:
@@ -80,20 +98,15 @@ def new_items(known: set[str], current: Iterable[str], mode: str = "open") -> li
 
 
 def load(state: Path) -> set[str] | None:
-    """The list, or None if there is none yet. A damaged list fails closed:
-    starting again would make every undecided item visible."""
+    """The list, or None if there is none, or it's damaged."""
     try:
         data = json.loads((state / FILE).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
     except ValueError:
-        data = None
+        return None
     if not isinstance(data, list) or not all(isinstance(p, str) for p in data):
-        raise PlanError(
-            f"the list of files you've seen is damaged: {state / FILE}\n"
-            "  In 'coopedup gui', give every confidential path a Hidden rule. Then\n"
-            "  delete that file: the next run takes everything else as seen."
-        )
+        return None
     return set(data)
 
 

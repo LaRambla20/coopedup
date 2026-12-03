@@ -67,13 +67,14 @@ Run these in your project's folder.
    what the agent needs). Either way the agent sees the names of hidden
    files and folders, never their contents. Click files and folders to
    make them hidden, read only, read & write or scratch, choose extra
-   websites, then **Review & save**. You see every change before it's
+   websites, then **Review** and **Save**. You see every change before it's
    written. coopedup only writes `.coopedup/`, `.claude/settings.json` and
    one line in `.gitattributes`.
 
    Prefer the terminal? `coopedup generate` creates a safe default
    `.coopedup/config.json` (sealed, nothing open) that you can edit; run
-   `coopedup generate` again after each edit.
+   `coopedup generate` again after each edit. Before the first run, open
+   `coopedup gui` once to check what the agent will see, and save.
 3. **Prove the box holds.** Asks before writing its test files, and always
    removes them. Every line should be ✅:
    ```
@@ -89,7 +90,8 @@ Run these in your project's folder.
    touches. When it stops, coopedup lists anything the agent left that could
    run on your computer later.
 
-You can commit `.coopedup/` so your teammates get the same box.
+You can commit `.coopedup/` so your teammates get the same box (they check
+and save it once in `coopedup gui`).
 
 ### Every day
 
@@ -130,7 +132,7 @@ rule. `coopedup run` opens this page for you when there are some.
 
 ![A folder added since the last run, hidden until you decide](docs/images/new-items.jpg)
 
-**Review & save.** A summary in plain words, the known limits, and the exact
+**Review.** A summary in plain words, the known limits, and the exact
 change to every file before anything is written.
 
 ![The plain-words summary before saving](docs/images/review-and-save.png)
@@ -145,9 +147,12 @@ change to every file before anything is written.
 - `coopedup run`: starts the agent in the box (`run -- -c` continues the
   last session). Files and folders you added since the last run are hidden
   in the box until you decide: `run` lists them and opens the page, where
-  you make them visible or give them a rule, then click **Save and start
-  the agent** (or type `start` in the terminal to keep them hidden). `coopedup run --shell`: a plain shell in the box, no agent.
+  you make them visible or give them a rule, then click **Review** and
+  **Save and start the agent** (or type `start` in the terminal to keep them
+  hidden). `coopedup run --shell`: a plain shell in the box, no agent.
   `coopedup exec -- <cmd>`: one command in the box.
+- Without a record of what you've seen (a project that was moved or cloned,
+  or the record was lost), no box starts until you look at the page and save.
 - After every run, coopedup lists anything the agent changed that could run
   on your computer later (git hooks, editor tasks, Claude files).
 - `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md` are read only in the box,

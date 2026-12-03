@@ -92,6 +92,7 @@ class GuiServer(ThreadingHTTPServer):
         project: Path,
         live: Path | None = None,
         start: threading.Event | None = None,
+        starts: str = "agent",
     ) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
         self.project = project.resolve()
@@ -100,8 +101,11 @@ class GuiServer(ThreadingHTTPServer):
         self.live = live  # the session `coopedup run` is recording, if any
         self.state = state_dir(self.project)
         self.new: list[str] = []  # added since the last run, not decided yet
+        self.unreviewed = False  # no list of seen files when the page loaded
         # Set by the page's "Save and start": `coopedup run` is waiting on it.
         self.start_event = start
+        self.starts = starts  # what that starts: "agent" or "shell"
+        self.closed = threading.Event()  # set by the page's Close button
 
     def go_live(self, session: Path) -> None:
         """The agent started: the page switches to the live view."""
@@ -267,6 +271,7 @@ def state(server: GuiServer, _body: object = None) -> dict[str, Any]:
     entries = scan(project)
     server.paths = [e.path for e in entries]
     server.new = _new_items(server, config)
+    server.unreviewed = known.load(server.state) is None
     return {
         "project": str(project),
         "configExists": config_file.exists(),
@@ -279,6 +284,8 @@ def state(server: GuiServer, _body: object = None) -> dict[str, Any]:
         "accessWords": ACCESS_WORDS,
         "live": server.live.name if server.live else None,
         "new": server.new,
+        "unreviewed": server.unreviewed,
+        "starts": server.starts,
         "canStart": server.start_event is not None and server.live is None,
         "sessions": list_sessions(server.state),
     }
@@ -364,12 +371,9 @@ def _unpack(server: GuiServer, body: object) -> tuple[object, list[str]]:
 
 def _new_items(server: GuiServer, config: Config) -> list[str]:
     """Items added since the last run (known.py), for the "New" tags."""
-    try:
-        seen = known.load(server.state)
-    except PlanError:
-        return []  # damaged: `run` refuses to start and says what to do
+    seen = known.load(server.state)
     if seen is None:
-        return []  # no run yet: the first run takes everything as seen
+        return []  # nothing to compare with: saving takes what's shown as seen
     try:
         plan = build_plan(server.project, config)
     except PlanError:
@@ -379,11 +383,16 @@ def _new_items(server: GuiServer, config: Config) -> list[str]:
 
 def _remember(server: GuiServer, config: Config, visible: list[str]) -> None:
     """Made visible, or named by a rule: decided, so known from now on, with
-    everything inside. The rest stays new (and hidden)."""
-    if not server.new:  # also when the list is damaged: leave it alone
+    everything inside. The rest stays new (and hidden). Without a list, what
+    the page showed is the list; anything added meanwhile is new."""
+    if server.unreviewed:
+        shown = set(server.paths)
+        found = known.listing(server.project, build_plan(server.project, config))
+        known.save(server.state, (p for p in found if p.rstrip("/") in shown))
+        server.unreviewed = False
         return
     seen = known.load(server.state)
-    if seen is None:
+    if seen is None or not server.new:
         return
     undecided = [
         n
@@ -416,6 +425,7 @@ def count(server: GuiServer, body: object) -> dict[str, Any]:
 
 def close(server: GuiServer, _body: object = None) -> dict[str, Any]:
     """The page's Close button: answer first, then stop the server."""
+    server.closed.set()
     threading.Thread(target=server.shutdown, daemon=True).start()
     return {"closed": True}
 

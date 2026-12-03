@@ -321,10 +321,11 @@ def verify(project: Path, *, yes: bool) -> int:
     check_up_to_date(project)
     config = load_config(project / CONFIG_PATH)
     plan = build_plan(project, config)
-    seen = known.load(state)
-    if seen is not None:  # new items are hidden in the box, so check them too
-        new = known.new_items(seen, known.listing(project, plan), config.mode)
-        plan = build_plan(project, config, new=new)
+    # New items are hidden in the box, so check them too
+    new = known.new_items(
+        known.require(state), known.listing(project, plan), config.mode
+    )
+    plan = build_plan(project, config, new=new)
     results = git_history(project, config, plan) + hard_links(project, config, plan)
 
     targets = canary_targets(project, config, plan)

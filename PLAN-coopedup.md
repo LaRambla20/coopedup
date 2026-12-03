@@ -220,7 +220,9 @@ Changes from the first draft, approved by the user on 2026-11-25:
   path; `coopedup run` lists it and opens the page to decide (make it
   visible, or give it a rule). Files the agent makes become known at the
   end of the run. In sealed mode the top level is hidden anyway, so only
-  deeper items count. Limit, said in the GUI and README: files added
+  deeper items count. The list is first made by saving on the page; without
+  one (moved project, list lost or damaged) no box starts until the user
+  saves there. Limit, said in the GUI and README: files added
   **while** the box runs are visible at once (the user and the agent share
   one uid, so coopedup can't tell who made them).
 - `access`:
@@ -560,9 +562,9 @@ Turn each rule into a test where possible.
      default is none, with a warning that the agent can read anything passed
      in. Only names are stored (rule 13).
    - **MCP servers** (3.7): one line, "none (can be added later)".
-3. **Review & save.** A plain-language summary ("The agent can read and change
+3. **Review.** A plain-language summary ("The agent can read and change
    `src/`, can read `docs/`, cannot see `data/`…"), then the file diff, then
-   Save.
+   one button: Save, or "Save and start the agent" when `coopedup run` waits.
 4. **Next steps.** Shows the exact commands to copy: `coopedup verify`, then
    `coopedup run`.
 
@@ -891,9 +893,6 @@ Phases 10–17.)
   separate box: real data read-only, no network, nothing written to the
   project, and only the user sees the output. Touches the safety rules: write
   up the design and ask first.
-- **A missing list of seen files** (deleted, or the project moved) counts as
-  a first run, so undecided items become visible. Ask the user to confirm
-  before a first start, or keep the list's id in the config (ask first).
 - **Folders outside the project** (agentbox's `--add-dir`). Rule 3 already
   allows it after a warning that shows the real path; the page still says
   "isn't supported yet". Build it there, never as a quiet command-line flag.

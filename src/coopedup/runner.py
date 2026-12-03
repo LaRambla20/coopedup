@@ -251,15 +251,9 @@ def new_since_last_run(
     project: Path, state: Path, plan: Plan, mode: str = "open"
 ) -> list[str]:
     """Items added outside a box run, which the box hides until the user
-    decides. The first time, everything there is taken as seen."""
-    current = known.listing(project, plan)
-    seen = known.load(state)
-    if seen is None:
-        known.save(state, current)
-        print("coopedup: note: from now on, files and folders you add are hidden")
-        print("  in the box until you decide (coopedup gui).")
-        return []
-    new = known.new_items(seen, current, mode)
+    decides. Refuses if the user never saw the project (known.py)."""
+    seen = known.require(state)
+    new = known.new_items(seen, known.listing(project, plan), mode)
     if len(new) > known.LIMIT:
         raise PlanError(
             f"{len(new)} new items since the last run: too many to hide one by "
@@ -312,12 +306,20 @@ def start(box: Box, mode: str, **popen: Any) -> Running:
 
 
 def run(project: Path, mode: str, extra: list[str], *, live_page: bool = True) -> int:
-    box = prepare(project, mode, extra)
     server = None
     try:
-        if box.new and live_page and sys.stdin.isatty():
-            server = start_setup_page(box.project)
-            wait_for_start(server.start_event)
+        try:
+            box = prepare(project, mode, extra)
+        except known.Unreviewed as e:
+            if not (live_page and sys.stdin.isatty()):
+                raise
+            print(f"coopedup: {e}.", flush=True)
+            server = start_setup_page(project.resolve(), mode)
+            wait_for_start(server, typed=False)
+            box = prepare(project, mode, extra)  # refuses if nothing was saved
+        if server is None and box.new and live_page and sys.stdin.isatty():
+            server = start_setup_page(box.project, mode)
+            wait_for_start(server)
             if server.start_event.is_set():  # decided on the page: apply it
                 box = prepare(project, mode, extra)
         before = snapshot(box.project)
@@ -351,32 +353,43 @@ def start_live_page(project: Path, session: Path) -> Any:
     return server
 
 
-def start_setup_page(project: Path) -> Any:
-    """The page, to decide on new items; its "Save and start" sets the event.
+def start_setup_page(project: Path, mode: str) -> Any:
+    """The page, to decide on new items; its start button sets the event.
     Once the agent runs, the same page becomes the live view."""
     from coopedup.gui import GuiServer, _open_quietly
 
-    server = GuiServer(project, start=threading.Event())
+    server = GuiServer(project, start=threading.Event(), starts=mode)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"coopedup: decide on the page:\n  {server.url}", flush=True)
     _open_quietly(server.url)
     return server
 
 
-def wait_for_start(event: threading.Event) -> None:
-    """Until the page's "Save and start", or `start` typed here (which keeps
-    the new items hidden). Nothing reads the keyboard after this returns, so
-    the agent gets the terminal to itself."""
-    print("  Then click 'Save and start the agent', or type start and press")
-    print("  Enter to start now with the new items hidden.", flush=True)
-    while not event.is_set():
+def wait_for_start(server: Any, *, typed: bool = True) -> None:
+    """Until the page's start button (its Close button gives up), or `start`
+    typed here (which keeps the new items hidden; not if `typed` is False).
+    Nothing reads the keyboard after this returns, so the agent gets the
+    terminal to itself."""
+    if typed:
+        print("  Click Review, then the start button; or type start and press")
+        print("  Enter to start now with the new items hidden.", flush=True)
+    else:
+        print("  Click Review there, then the start button.", flush=True)
+    while not server.start_event.is_set():
+        if server.closed.is_set():
+            raise PlanError("you closed the page, so the box did not start")
         ready, _, _ = select.select([sys.stdin], [], [], 0.3)
         if not ready:
             continue
         line = sys.stdin.readline()
-        if not line or line.strip() == "start":  # end of input: just go
+        if not line or (typed and line.strip() == "start"):  # end of input: go
             return
-        print("coopedup: type start (or use the page)", flush=True)
+        print(
+            "coopedup: type start (or use the page)"
+            if typed
+            else "coopedup: use the page",
+            flush=True,
+        )
 
 
 def host_dns_servers(

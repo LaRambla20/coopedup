@@ -15,9 +15,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from coopedup import known
 from coopedup.config import Config, PathRule
 from coopedup.generator import project_files
-from coopedup.runner import project_id
+from coopedup.patterns import build_plan
+from coopedup.runner import project_id, state_dir
 from tests.fixtures import make_reference_project
 
 ENABLED = os.environ.get("COOPEDUP_INTEGRATION") == "1"
@@ -90,6 +92,9 @@ def make_project(base: Path, config: Config) -> Path:
     for rel, content in project_files(root).items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(content)
+    # As if saved on the page: without it, no box starts
+    found = known.listing(root.resolve(), build_plan(root.resolve(), config))
+    known.save(state_dir(root.resolve()), found)
     return root
 
 
@@ -317,8 +322,6 @@ sleep 3
             self.assertEqual(result.returncode, 0, output)
             self.assertIn("live-view: OK", output)
             self.assertIn("SINKHOLE 198.51.100.1", output)
-
-            from coopedup.runner import state_dir
 
             sessions = sorted((state_dir(root.resolve()) / "sessions").iterdir())
             events = [

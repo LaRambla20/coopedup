@@ -1,10 +1,27 @@
 # Changelog
 
+## After Phase 5b: one way through the page
+
+- Choose on "Your box", then **Review**, then one finishing button: **Save**,
+  or **Save and start the agent** / **the shell** when `run` is waiting. The
+  start button is no longer on "Your box", where it skipped the review.
+- Review lists what the agent can see at the top, and the new items by name.
+- Fix: a new screen opened part-way down if you had scrolled.
+- **Close** while `run` waits stops it; before, the terminal kept waiting.
+
+## After Phase 5b: no box without a record of what you've seen
+
+- Moving the project, or losing the list of seen files, made undecided items
+  visible. Now `run` opens the page ("No record of this project") and waits
+  for **Save and start**; `run --no-gui`, `exec`, `verify` and runs without a
+  terminal refuse. A damaged list is treated the same way.
+- Saving on the page makes the list, from what the page showed. Changed:
+  after `generate` alone, or in a cloned project, save there once first.
+
 ## After Phase 5b: fixes to new items and verify
 
 - Fix (security): a damaged list of seen files made undecided items visible.
-  Now the box doesn't start and says what to do. (A missing list still
-  counts as a first run.)
+  Now the box doesn't start and says what to do.
 - Fix: `verify` left out new items; each now has its own `hidden: …` line.
 - Fix: with no hidden or scratch folder, `verify` passed the canary check
   without planting anything. It now says skipped.
