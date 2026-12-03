@@ -217,6 +217,14 @@ function render() {
   // Every redraw builds the screen anew, so keep what the person was doing:
   // where the project list was scrolled, what had focus, what they typed.
   const keep = remember(app);
+  draw(app);
+  if (fitPicture()) draw(app);
+  restore(app, keep);
+  if (S.step !== drawn) scrollTo(0, 0); // a new screen starts at its top
+  drawn = S.step;
+}
+
+function draw(app) {
   const screen = app.firstElementChild;
   if (S.step === 4 && screen && screen.dataset.head === liveHead()) {
     // Live updates redraw only the body, so the session menu stays open.
@@ -224,9 +232,6 @@ function render() {
   } else {
     app.replaceChildren([welcome, mainScreen, review, nextSteps, liveScreen][S.step]());
   }
-  restore(app, keep);
-  if (S.step !== drawn) scrollTo(0, 0); // a new screen starts at its top
-  drawn = S.step;
 }
 
 const keyOf = (el) => el.dataset.key || `${el.tagName}|${el.getAttribute("aria-label") || ""}|${el.textContent.trim()}`;
@@ -264,8 +269,9 @@ function setMenu(open) {
   document.querySelector("footer").inert = open;
 }
 
-// Text with a place to break after each "/", so paths don't break mid-word
-const breakable = (path) => path.split(/(?<=\/)/).flatMap((part, i) => (i ? [h("wbr"), part] : [part]));
+// Text with places to break (after each "/" in a path, before each "." in a
+// website), so it doesn't break mid-word
+const breakable = (text, at = /(?<=\/)/) => text.split(at).flatMap((part, i) => (i ? [h("wbr"), part] : [part]));
 
 // Activate with Enter or Space, like a button
 const onEnter = (fn) => (ev) => {
@@ -290,7 +296,7 @@ function welcome() {
       h("div", {},
         h("h1", {}, "Set up a box for your coding agent"),
         h("p", { class: "lead" }, "You choose what the agent can see and which websites it can reach. Nothing is written until you save, and you see every change first.")),
-      h("div", { class: "card soft" },
+      h("div", { class: "card mockup" },
         h("div", { class: "row" }, h("h2", {}, "Your computer"),
           h("span", { class: "pill" }, ready ? "ready" : "needs a fix")),
         h("ul", { class: "checks" }, checks.map((c) => h("li", {},
@@ -502,8 +508,20 @@ const STATE_COLORS = {
   "read-only": ["#eff6ff", "#3b82f6"], "read-write": ["#fff7ed", "#ea580c"],
   "scratch": ["#ecfeff", "#0891b2"], "hidden": ["#d1d5db", "#6b7280"], "out": ["#ffffff", "#d1d5db"],
 };
-const NARROW = matchMedia("(max-width: 600px)"); // also in style.css
+let pictureWidth = 640;
 const AVATAR = "#8b5cf6";
+
+// Is the picture's card now another width than the picture was drawn for? In
+// steps of 20, so a scrollbar coming or going can't make it redraw forever.
+function fitPicture() {
+  const svg = document.querySelector(".picture > svg");
+  if (!svg) return false;
+  const room = Math.floor(svg.getBoundingClientRect().width / 20) * 20;
+  const width = Math.min(640, Math.max(320, room));
+  if (!room || Math.abs(width - pictureWidth) < 20) return false;
+  pictureWidth = width;
+  return true;
+}
 
 // The box drawn as an app window: the agent in its title bar, what it can use
 // as cells inside, what it can't (hidden or not in the box) in a grey panel
@@ -516,18 +534,18 @@ function picture() {
   const outside = shown.filter(away);
   const domains = S.preview ? S.preview.domains : S.data.requiredDomains;
   const sealed = S.config.mode === "sealed";
-  // On a phone: two columns in a picture about as wide as the screen, so the
-  // text keeps its size instead of shrinking with the picture.
-  const narrow = NARROW.matches;
-  const width = narrow ? 340 : 640;
+  // Drawn as wide as its card (fitPicture), so the text keeps its size instead
+  // of shrinking with the picture; two columns when three don't fit.
+  const width = pictureWidth;
+  const narrow = width < 540;
   const cols = narrow ? 2 : 3;
   const edge = narrow ? 4 : 16;
   const pad = narrow ? 12 : 16;
   const cell = { w: 0, h: 30, gap: 9 };
   cell.w = Math.floor((width - 2 * edge - 2 * pad - (cols - 1) * cell.gap) / cols);
   const caption = narrow
-    ? ["Out of reach: grey is hidden (the agent sees the", "name, never the contents); white is a link that", "leads nowhere"]
-    : ["Out of reach: grey is hidden (the agent sees the name, never the contents); white is a link that leads nowhere"];
+    ? ["Out of reach: grey is hidden (the agent", "sees the name, never the contents); white", "is a link that leads nowhere"]
+    : ["Out of reach: grey is hidden (the agent sees the name, never the contents);", "white is a link that leads nowhere"];
   const under = (caption.length - 1) * 15; // extra room for the caption's lines
   const step = cell.h + cell.gap;
   const box = { x: edge, y: 104, w: width - 2 * edge, h: 64 + Math.max(Math.ceil(inside.length / cols), 2) * step + 40 };
@@ -577,7 +595,7 @@ function picture() {
   // The window's bottom line: secrets passed in
   const keys = S.config.secrets.env;
   const names = `Secrets passed in: ${keys.join(", ")}`;
-  const fits = names.length * 6.8 < box.w - 2 * pad; // else only how many
+  const fits = names.length * 7.4 < box.w - 2 * pad; // else only how many
   items.push(
     s("line", { x1: box.x, y1: box.y + box.h - 34, x2: box.x + box.w, y2: box.y + box.h - 34, stroke: "#f3f4f6" }),
     s("text", { x: box.x + pad, y: box.y + box.h - 13, class: "label-muted" },
@@ -608,7 +626,7 @@ function tile(entry, x, y, cell) {
   const [fill, bar] = STATE_COLORS[look];
   const name = baseName(entry.path);
   const label = `${entry.path}: ${LOOK[look].name}${isNew(entry.path) ? " (new since the last run)" : ""}`;
-  const room = Math.floor((cell.w - 44 - (changesInside().has(entry.path) ? 32 : 0)) / 6.6);
+  const room = Math.floor((cell.w - 44 - (changesInside().has(entry.path) ? 32 : 0)) / 7.2);
   const pick = () => {
     if (S.step === 4) { S.live.tile = S.live.tile === entry.path ? null : entry.path; render(); return; }
     choose(entry.path);
@@ -666,7 +684,7 @@ function tileChanges(entry, x, y) {
   return s("g", {},
     s("title", {}, changesText(list)),
     s("rect", { x, y, width: 28, height: 16, rx: 8, fill: "#fef3c7", stroke: "#fde68a" }),
-    s("text", { x: x + 14, y: y + 12, "text-anchor": "middle", fill: "#92400e", "font-size": 11 }, `◆${list.length}`));
+    s("text", { x: x + 14, y: y + 12, "text-anchor": "middle", fill: "#92400e" }, `◆${list.length}`));
 }
 
 const KEY = [
@@ -722,7 +740,7 @@ function cloudPanel() {
   input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") add(); });
   return h("div", { class: "card" },
     h("h2", {}, "Websites"),
-    S.data.requiredDomains.map((d) => h("div", { class: "domain" }, h("code", {}, d), h("span", { class: "pill" }, icon("lock"), "needed"))),
+    S.data.requiredDomains.map((d) => h("div", { class: "domain" }, h("code", {}, breakable(d, /(?=\.)/)), h("span", { class: "pill" }, icon("lock"), "needed"))),
     Object.entries(S.data.groups).map(([name, domains]) => {
       const on = domains.every((d) => net.allow.includes(d));
       return h("label", { class: "toggle" },
@@ -733,7 +751,7 @@ function cloudPanel() {
         h("span", {}, name, h("br"), h("span", { class: "muted small" }, domains.join(", "))));
     }),
     singleSites(net.allow, S.data.groups).map((d) =>
-      h("div", { class: "domain" }, h("code", {}, d),
+      h("div", { class: "domain" }, h("code", {}, breakable(d, /(?=\.)/)),
         h("button", { onclick: () => { net.allow = net.allow.filter((x) => x !== d); changed(); } }, "Remove"))),
     h("div", { class: "row add" }, input, h("button", { onclick: add }, "Add")),
     h("p", { class: "muted small" }, "Every website you add is a place data could be sent to. Connections made straight to an IP address are blocked, but not shown in the live view."),
@@ -1167,7 +1185,7 @@ document.addEventListener("keydown", (ev) => {
   document.getElementById("menu").focus();
 });
 matchMedia("(max-width: 767px)").addEventListener("change", () => setMenu(false));
-NARROW.addEventListener("change", () => render());
+addEventListener("resize", () => { if (fitPicture()) render(); });
 setMenu(false);
 watchServer();
 
