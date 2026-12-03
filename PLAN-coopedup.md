@@ -254,6 +254,10 @@ Changes from the first draft, approved by the user on 2026-11-25:
 - Keep the project's `.claude/settings.json` too, mounted read-only, as a
   second layer. If the user already has one, **merge** it (never delete their
   rules) and show the diff before writing.
+- The managed settings' `claudeMd` tells the agent about the box
+  (`templates/agent-notes.md`, the same text in every project): hidden files
+  aren't lost, work with made-up data, never ask for the real data. It is
+  advice; nothing in the box relies on it. `docs/guide.md` shows the text.
 
 ### 3.4 Container design (changes from the reference)
 
@@ -692,7 +696,7 @@ Each phase ends with passing tests and a short demo for the user.
   unlocked with a rule on the exact path (rule 12a's exception); the
   tripwire prints a diff of what changed in them.
 - New items: hidden until decided; `coopedup run` lists them, opens the
-  page and waits for "Save and start the agent" (or `start` typed in the
+  page and waits for **Review**, then "Save and start the agent" (or `start` typed in the
   terminal); the same page then becomes the live view.
 - Not done yet: the instruction-file diff on the live page (it's printed in
   the terminal only).

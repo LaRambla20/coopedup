@@ -1,5 +1,11 @@
 # Changelog
 
+## After Phase 5b: tests clean up
+
+- The Docker tests remove their login volumes (they used a wrong name, and
+  hid the error), keep their records in a temporary folder, and fail if
+  anything is left behind.
+
 ## After Phase 5b: one way through the page
 
 - Choose on "Your box", then **Review**, then one finishing button: **Save**,

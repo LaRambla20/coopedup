@@ -14,8 +14,9 @@ are Phase 6 (Codex) onwards. Ideas with no phase yet (speed limits, page
 findings, ideas from agentbox/agentcage) are listed at the end of section 6.
 
 `reference/` (gitignored, local only) holds the user's verified
-`claude-devcontainer` template that the box files were ported from, and the
-READMEs of `fletchgqc/agentbox` and `agentcage/agentcage` the plan borrows from.
+`claude-devcontainer` template that the box files were ported from, the
+READMEs of `fletchgqc/agentbox` and `agentcage/agentcage` the plan borrows
+from, and `DESIGN-cal.md`, the style the page follows.
 
 ## Commands
 
@@ -64,19 +65,20 @@ page only carry decisions out or display them.
   lets the GUI show per-path state without re-implementing the logic.
 - `known.py`: the list of paths the user has seen (state folder, JSON,
   names only), first made by saving on the page; without it nothing starts
-  (`known.Unreviewed`). `runner.prepare()` hides items added since (`build_plan(new=)`);
-  `run()` waits for the page's start button when there are some, and
-  saves the list after each run.
+  (`known.Unreviewed`). `runner.prepare()` hides items added since
+  (`build_plan(new=)`); `run()` waits for the page's start button when there
+  are some or there is no list, and saves the list after each run.
 - `scanner.py`: the project tree for `scan` and the page (kind, size, link
   target, git-ignored, warnings); never reads contents (rule 7).
   `doctor.py`: host checks with the fix for each. `cli.py`: the commands.
 - `generator.py`: config → `.coopedup/generated/*` (copied from
   `templates/`: Dockerfile, entrypoint, firewall, mask check, monitor,
-  hook), the Claude
-  managed settings, `.coopedup/README.md`, a merge into
-  `.claude/settings.json`, `.gitattributes`. It may write only the paths in
-  `WRITABLE` (rule 8). `project_files()` computes everything in memory, so
-  callers can diff before writing.
+  hook), the Claude managed settings (with `templates/agent-notes.md` as
+  `claudeMd`; a test keeps the copy in `docs/guide.md` the same),
+  `.coopedup/README.md`, a merge into `.claude/settings.json`,
+  `.gitattributes`. It may write only the paths in `WRITABLE` (rule 8).
+  `project_files()` computes everything in memory, so callers can diff before
+  writing.
 - `runner.py`: `prepare()` runs every fail-closed check (stale generated
   files, missing secrets, unsafe paths), builds the image (tag = hash of the
   generated files, build context `.coopedup/generated/` only) and returns
@@ -132,6 +134,13 @@ page only carry decisions out or display them.
   `/api/preview` counts (`asked`).
 - `doctor.collect()` runs `docker info`: don't call it (or `gui.state`)
   from scripts; time `scan` and `preview` instead.
+- Checking the page in a browser: serve it with `doctor.collect` stubbed (it's
+  imported into `gui`: stub `gui.collect`) and `XDG_STATE_HOME` in the scratchpad. Keep the
+  browser's sandbox on (never `--no-sandbox`).
+- Docker tests must remove the containers and volumes they make. Name the
+  login volume with `runner.login_volume()`, never by hand: a wrong name
+  fails silently and volumes pile up.
+- A check that tested nothing must say "skipped", never pass (`verify.py`).
 
 ## Rules for changes
 

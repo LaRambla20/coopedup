@@ -76,7 +76,7 @@ Run these in your project's folder.
    `coopedup generate` again after each edit. Before the first run, open
    `coopedup gui` once to check what the agent will see, and save.
 3. **Prove the box holds.** Asks before writing its test files, and always
-   removes them. Every line should be ✅:
+   removes them. There should be no ❌ (⏭️ means skipped, with the reason):
    ```
    coopedup verify
    ```

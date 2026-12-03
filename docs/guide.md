@@ -69,7 +69,7 @@ When you've saved, click **Close**, or press Ctrl+C in the terminal.
 
 **4. Prove the box holds.** Type `write` when asked, so it can plant its test
 files (always removed). The first time takes a few minutes, because the box is
-built. There should be no ❌.
+built. There should be no ❌ (⏭️ means skipped, with the reason).
 
 ```
 coopedup verify
@@ -253,7 +253,8 @@ The list is first made when you save on the setup page. Without it (the
 project was moved, renamed or cloned, or the list was deleted or damaged),
 coopedup can't know which items were undecided. `coopedup run` then opens the
 page and waits: check what the agent will see, hide what it shouldn't, and
-click **Review**, then **Save and start the agent**. Typing `start` doesn't work here.
+click **Review**, then **Save and start the agent**. Typing `start` doesn't
+work here.
 `run --no-gui`, `exec` and `verify`, or any run without a terminal, refuse to
 start: use `coopedup gui` and save, even if nothing changed.
 
@@ -373,6 +374,9 @@ coopedup; the page does it for you when you save.
 | `--dry-run` | only shows the change |
 | `--yes` | writes without asking (needed in scripts) |
 
+For a project coopedup hasn't seen, save once in `coopedup gui` before the
+first start: `generate` alone isn't enough.
+
 ### `coopedup run [-- agent arguments]`
 
 Starts the agent in the box. Everything after `--` goes to the agent.
@@ -380,7 +384,7 @@ Starts the agent in the box. Everything after `--` goes to the agent.
 | Flag | What it does |
 |---|---|
 | `--shell` | a plain shell in the box, no agent (takes no agent arguments) |
-| `--no-gui` | no live page, and no waiting for new items |
+| `--no-gui` | no live page, and no waiting for new items (refuses if there is [no record of the project](#no-record-of-the-project)) |
 
 Example, from another folder: `coopedup run --project ~/work/app -- -c`
 
@@ -396,7 +400,9 @@ whole box for it, and tries to escape: writing to locked files, reaching
 blocked websites, getting admin rights. Also checks git history and hard
 links. Each line is ✅ passed, ❌ failed, ⚠️ worth a look or ⏭️ skipped. Ends
 with code 1 if anything failed. If you don't type `write`, the search is
-skipped and the rest still runs.
+skipped and the rest still runs. It's also skipped when you have no hidden or
+scratch folder to plant a string in; hidden files still get their own line, and
+so do new items you haven't decided on.
 
 | Flag | What it does |
 |---|---|
