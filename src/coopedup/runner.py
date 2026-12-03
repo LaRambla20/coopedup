@@ -63,6 +63,10 @@ def state_dir(project: Path) -> Path:
     return Path(base) / "coopedup" / project_id(project)
 
 
+def login_volume(agent: str, project: Path) -> str:
+    return f"coopedup-{agent}-{project_id(project)}"
+
+
 def image_tag(project: Path, files: dict[str, str]) -> str:
     """Cached by a hash of the generated files: same files, same image."""
     digest = hashlib.sha256()
@@ -144,7 +148,7 @@ def docker_run_args(
     ]
     args += ["--tmpfs", "/tmp:mode=1777,exec", "--tmpfs", "/run:mode=0755"]  # noqa: S108 (in the box)
     args += ["--tmpfs", f"/home/node:{NODE}"]
-    volume = f"coopedup-{config.agent}-{project_id(project)}"
+    volume = login_volume(config.agent, project)
     args += ["--mount", f"type=volume,source={volume},target=/home/node/.claude"]
     args += ["--mount", _bind(plan_file, PLAN_IN_BOX, readonly=True)]
     # The box's only DNS server is the monitor; it asks your real servers.

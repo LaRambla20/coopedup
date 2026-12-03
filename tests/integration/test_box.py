@@ -14,12 +14,13 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from coopedup import known
 from coopedup.config import Config, PathRule
 from coopedup.generator import project_files
 from coopedup.patterns import build_plan
-from coopedup.runner import project_id, state_dir
+from coopedup.runner import login_volume, project_id, state_dir
 from tests.fixtures import make_reference_project
 
 ENABLED = os.environ.get("COOPEDUP_INTEGRATION") == "1"
@@ -55,30 +56,38 @@ check anthropic-reachable   curl -s --max-time 10 -o /dev/null https://api.anthr
 
 
 CREATED: list[Path] = []
+STATE = tempfile.TemporaryDirectory()  # not the user's own state folder
+
+
+def setUpModule() -> None:
+    patch = mock.patch.dict(os.environ, {"XDG_STATE_HOME": STATE.name})
+    patch.start()  # the coopedup commands we run inherit it
+    unittest.addModuleCleanup(patch.stop)
+    unittest.addModuleCleanup(STATE.cleanup)
 
 
 def tearDownModule() -> None:
     """Remove the images and login volumes of the test projects: each test
     project gets a new id, so they would pile up in Docker otherwise."""
-    for root in CREATED:
-        pid = project_id(root)
+    left = []
+    for root in (r.resolve() for r in CREATED):  # the path coopedup uses
         listed = subprocess.run(
-            ["docker", "image", "ls", f"coopedup-{pid}", "--format", "{{.ID}}"],
+            ["docker", "image", "ls", "-q", f"coopedup-{project_id(root)}"],
             capture_output=True,
             text=True,
             check=False,
         )
-        if listed.stdout.split():
-            subprocess.run(
-                ["docker", "image", "rm", "-f", *listed.stdout.split()],
-                capture_output=True,
-                check=False,
+        for command in (
+            *(["image", "rm", "-f", i] for i in set(listed.stdout.split())),
+            ["volume", "rm", "-f", login_volume(Config().agent, root)],
+        ):
+            done = subprocess.run(
+                ["docker", *command], capture_output=True, text=True, check=False
             )
-        subprocess.run(
-            ["docker", "volume", "rm", f"coopedup-claude-{pid}"],
-            capture_output=True,
-            check=False,
-        )
+            if done.returncode:
+                left.append(done.stderr.strip())
+    if left:
+        raise RuntimeError("test leftovers in Docker:\n" + "\n".join(left))
 
 
 def make_project(base: Path, config: Config) -> Path:
