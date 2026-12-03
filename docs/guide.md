@@ -239,6 +239,11 @@ With `--no-gui`, in `exec`, or without a terminal, it doesn't wait: they are
 just hidden. Over 300 new items, the box refuses to start until you look at
 them in `coopedup gui`. Files the agent makes are never "new".
 
+**This is a safety net, not a rule.** It depends on a list in coopedup's state
+folder. If you delete that list, or move or rename the project, the next run
+takes everything as seen, and undecided items become visible. Give every
+confidential file a **Hidden** rule.
+
 ### Working with hidden data
 
 The agent is told to work with made-up data instead of data it can't see, and
@@ -254,6 +259,12 @@ script you run yourself runs **outside the box**, with all your rights:
 2. Read the output before you paste it. Remove names, IDs, rows, small groups
    and error messages. Anonymized data can sometimes be traced back.
 3. Check that your data's rules allow sharing even a summary.
+
+Data can also come back **without you pasting it**. A script, test or `make`
+you run in your own terminal isn't behind the box's firewall, so it can send
+data over the internet. It can also write it into a file the agent can read.
+With confidential data, run the agent's code in the box, on made-up data:
+`coopedup exec -- python3 script.py fake.txt`.
 
 ### What the agent is told
 
@@ -439,6 +450,8 @@ coopedup doesn't start the box if anything looks wrong.
 | `secret … is not set in your environment` | `export` it in this terminal, or remove it from the config |
 | `… is a link to …` | put the rule on the real path |
 | `'scratch' works only on folders` | use another state for that file |
+| `the list of files you've seen is damaged` | give every confidential path a **Hidden** rule, then delete the file it names |
+| `canary not found…` is skipped in `verify` | nothing to test: you have no hidden or scratch folder. The `hidden: …` lines still check files |
 | `… new items since the last run: too many` | review them in `coopedup gui` |
 | `Docker is not installed`, or Docker errors | `coopedup doctor` |
 | `the image build failed` | read the lines above it; check your internet connection |
@@ -450,7 +463,10 @@ coopedup doesn't start the box if anything looks wrong.
 - **Git history.** A hidden file that was ever committed can be read from
   `.git`, if `.git` is in the box. `verify` checks this.
 - **Code the agent writes** runs when *you* run it (`make`, `npm test`, …).
-  Review it first.
+  Review it first: outside the box it can read your hidden files, and send
+  them out or leave them where the agent can read them.
+- **Hiding covers a path, not its contents elsewhere**: copies, outputs made
+  from it, or past conversations from when it was visible.
 - **Files you add while the box runs** are visible at once. Add confidential
   files while it's stopped.
 - **Shared addresses.** The firewall allows the addresses of the sites you

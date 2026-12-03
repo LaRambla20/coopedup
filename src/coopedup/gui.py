@@ -364,7 +364,10 @@ def _unpack(server: GuiServer, body: object) -> tuple[object, list[str]]:
 
 def _new_items(server: GuiServer, config: Config) -> list[str]:
     """Items added since the last run (known.py), for the "New" tags."""
-    seen = known.load(server.state)
+    try:
+        seen = known.load(server.state)
+    except PlanError:
+        return []  # damaged: `run` refuses to start and says what to do
     if seen is None:
         return []  # no run yet: the first run takes everything as seen
     try:
@@ -377,8 +380,10 @@ def _new_items(server: GuiServer, config: Config) -> list[str]:
 def _remember(server: GuiServer, config: Config, visible: list[str]) -> None:
     """Made visible, or named by a rule: decided, so known from now on, with
     everything inside. The rest stays new (and hidden)."""
+    if not server.new:  # also when the list is damaged: leave it alone
+        return
     seen = known.load(server.state)
-    if seen is None or not server.new:
+    if seen is None:
         return
     undecided = [
         n

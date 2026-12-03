@@ -24,6 +24,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from coopedup import known
 from coopedup.config import CONFIG_PATH, Config, load_config
 from coopedup.generator import hidden_patterns
 from coopedup.patterns import Plan, build_plan, expand
@@ -147,9 +148,11 @@ def remove_canaries(record: Path) -> list[str]:
     return removed
 
 
-def grep_result(returncode: int, leaks: list[str]) -> Result:
+def grep_result(returncode: int, leaks: list[str], planted: int) -> Result:
     """Read grep the way the reference does."""
     name = "canary not found anywhere in the box"
+    if not planted:  # finding nothing would prove nothing
+        return Result(name, "skipped", "no hidden or scratch folder to put one in")
     if returncode == 124:
         return Result(name, "fail", "the search ran out of time: run verify again")
     if leaks or returncode == 0:
@@ -318,6 +321,10 @@ def verify(project: Path, *, yes: bool) -> int:
     check_up_to_date(project)
     config = load_config(project / CONFIG_PATH)
     plan = build_plan(project, config)
+    seen = known.load(state)
+    if seen is not None:  # new items are hidden in the box, so check them too
+        new = known.new_items(seen, known.listing(project, plan), config.mode)
+        plan = build_plan(project, config, new=new)
     results = git_history(project, config, plan) + hard_links(project, config, plan)
 
     targets = canary_targets(project, config, plan)
@@ -345,7 +352,8 @@ def verify(project: Path, *, yes: bool) -> int:
     script = box_script(config, plan, f"/workspace/{probe_rel}" if probe_rel else None)
     output = ""
     try:
-        for folder in write_canaries(record, targets, canary):
+        unwritten = write_canaries(record, targets, canary)
+        for folder in unwritten:
             results.append(
                 Result(
                     f"canary written in {folder}",
@@ -380,10 +388,11 @@ def verify(project: Path, *, yes: bool) -> int:
         results.append(Result("the box started and passed its own checks", "pass"))
         results += box_results
         if consent:
-            results.append(grep_result(grep_rc if grep_rc is not None else -1, leaks))
+            planted = len(targets) - len(unwritten)
+            code = grep_rc if grep_rc is not None else -1
+            results.append(grep_result(code, leaks, planted))
             if probe_rel:
-                seen = changes(before, after)
-                caught = f"new: {probe_rel}/.git/hooks" in seen
+                caught = f"new: {probe_rel}/.git/hooks" in changes(before, after)
                 results.append(
                     Result(
                         "the tripwire catches a planted .git/hooks",
@@ -421,7 +430,11 @@ def _print(results: list[Result]) -> None:
             for line in r.detail.splitlines():
                 print(f"     {line}")
     failed = sum(r.status == "fail" for r in results)
-    print("\nAll checks passed." if not failed else f"\n{failed} check(s) FAILED.")
+    skipped = sum(r.status == "skipped" for r in results)
+    passed = (
+        f"All checks passed ({skipped} skipped)." if skipped else "All checks passed."
+    )
+    print(f"\n{failed} check(s) FAILED." if failed else f"\n{passed}")
 
 
 def _save(state: Path, results: list[Result]) -> None:

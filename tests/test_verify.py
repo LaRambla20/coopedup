@@ -1,10 +1,14 @@
+import contextlib
+import io
 import json
 import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from coopedup import known
 from coopedup.config import Config, PathRule
 from coopedup.patterns import build_plan
 from coopedup.verify import (
@@ -16,6 +20,7 @@ from coopedup.verify import (
     hard_links,
     parse,
     remove_canaries,
+    verify,
     write_canaries,
 )
 from tests.fixtures import make_reference_project
@@ -46,7 +51,10 @@ class GrepTest(unittest.TestCase):
         ]
         for code, leaks, status in cases:
             with self.subTest(code=code, leaks=leaks):
-                self.assertEqual(grep_result(code, leaks).status, status)
+                self.assertEqual(grep_result(code, leaks, 1).status, status)
+
+    def test_nothing_planted_proves_nothing(self) -> None:
+        self.assertEqual(grep_result(1, [], 0).status, "skipped")
 
 
 class CanaryTest(unittest.TestCase):
@@ -137,6 +145,35 @@ class ScriptTest(unittest.TestCase):
             [(r.name, r.status) for r in results], [("a b", "pass"), ("c", "fail")]
         )
         self.assertEqual((code, leaks), (1, ["/x"]))
+
+
+class NewItemsTest(unittest.TestCase):
+    def test_new_items_get_their_own_check(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = make_reference_project(Path(tmp))
+            state = Path(tmp) / "state"
+            config = Config(mode="open")
+            (root / ".coopedup").mkdir(exist_ok=True)
+            (root / ".coopedup/config.json").write_text(config.to_json())
+            known.save(state, known.listing(root, build_plan(root, config)))
+            (root / "notes.txt").write_text("x\n")
+            seen: list[str] = []
+
+            def stop(*args: object, **_: object) -> None:
+                command = args[2]
+                assert isinstance(command, list)
+                seen.append(command[2])
+                raise RuntimeError("no Docker here")
+
+            with (
+                mock.patch("coopedup.verify.state_dir", return_value=state),
+                mock.patch("coopedup.verify.check_up_to_date"),
+                mock.patch("coopedup.verify.prepare", stop),
+                contextlib.redirect_stdout(io.StringIO()),
+                self.assertRaisesRegex(RuntimeError, "no Docker here"),
+            ):
+                verify(root, yes=True)
+            self.assertIn("hidden: notes.txt", seen[0])
 
 
 class HostChecksTest(unittest.TestCase):

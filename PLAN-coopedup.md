@@ -886,6 +886,14 @@ Phases 10–17.)
   managed settings, saves those attempts. Started: `claudeMd` in the managed
   settings carries general instructions (`templates/agent-notes.md`); the
   list itself is still to do.
+- **Run one script on hidden data, safely.** A script the agent wrote runs
+  outside the box with all the user's rights. A command could run it in a
+  separate box: real data read-only, no network, nothing written to the
+  project, and only the user sees the output. Touches the safety rules: write
+  up the design and ask first.
+- **A missing list of seen files** (deleted, or the project moved) counts as
+  a first run, so undecided items become visible. Ask the user to confirm
+  before a first start, or keep the list's id in the config (ask first).
 - **Folders outside the project** (agentbox's `--add-dir`). Rule 3 already
   allows it after a warning that shows the real path; the page still says
   "isn't supported yet". Build it there, never as a quiet command-line flag.

@@ -1,5 +1,16 @@
 # Changelog
 
+## After Phase 5b: fixes to new items and verify
+
+- Fix (security): a damaged list of seen files made undecided items visible.
+  Now the box doesn't start and says what to do. (A missing list still
+  counts as a first run.)
+- Fix: `verify` left out new items; each now has its own `hidden: …` line.
+- Fix: with no hidden or scratch folder, `verify` passed the canary check
+  without planting anything. It now says skipped.
+- Guide: new items are a safety net, and what can go wrong when you run the
+  agent's scripts outside the box.
+
 ## After Phase 5b: the agent is told about the box
 
 - The agent gets short instructions at the start (`claudeMd` in the managed

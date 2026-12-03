@@ -20,7 +20,7 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from coopedup.generator import WRITABLE
-from coopedup.patterns import Plan
+from coopedup.patterns import Plan, PlanError
 
 # JSON, not one name per line: a file name can hold a line break, and the
 # agent could use one to slip a fake entry into the list.
@@ -80,15 +80,20 @@ def new_items(known: set[str], current: Iterable[str], mode: str = "open") -> li
 
 
 def load(state: Path) -> set[str] | None:
-    """The list, or None if there is none yet."""
+    """The list, or None if there is none yet. A damaged list fails closed:
+    starting again would make every undecided item visible."""
     try:
         data = json.loads((state / FILE).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return None
     except ValueError:
-        return None  # damaged: start again, as the first time
+        data = None
     if not isinstance(data, list) or not all(isinstance(p, str) for p in data):
-        return None  # damaged: start again, as the first time
+        raise PlanError(
+            f"the list of files you've seen is damaged: {state / FILE}\n"
+            "  In 'coopedup gui', give every confidential path a Hidden rule. Then\n"
+            "  delete that file: the next run takes everything else as seen."
+        )
     return set(data)
 
 

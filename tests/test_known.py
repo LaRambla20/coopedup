@@ -115,10 +115,15 @@ class KnownTest(unittest.TestCase):
         (self.root / "secret").mkdir()
         self.assertEqual(self.new(), ["secret"])
 
-    def test_a_damaged_list_starts_again(self) -> None:
+    def test_a_damaged_list_fails_closed(self) -> None:
         self.state.mkdir()
-        (self.state / known.FILE).write_text("{not json")
-        self.assertIsNone(known.load(self.state))
+        for text in ("{not json", "{}", "[1]", ""):
+            with self.subTest(text=text):
+                (self.state / known.FILE).write_text(text)
+                with self.assertRaisesRegex(PlanError, "damaged"):
+                    self.new()
+                # and it isn't replaced behind the user's back
+                self.assertEqual((self.state / known.FILE).read_text(), text)
 
 
 if __name__ == "__main__":
