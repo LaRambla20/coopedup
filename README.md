@@ -1,6 +1,19 @@
+<div align="center">
+
+<img src="docs/images/logo-purple.png" alt="coopedup logo: a purple box with its lid ajar and two eyes looking out" width="200">
+
 # coopedup
 
-**Keep your agent in a cage.** A visual sandbox builder for coding agents:
+*Keep your agent in a cage*
+
+![Last commit](https://img.shields.io/github/last-commit/LaRambla20/coopedup)
+[![License: MIT](https://img.shields.io/badge/license-MIT-brightgreen)](LICENSE)
+
+</div>
+
+---
+
+A visual sandbox builder for coding agents:
 choose which files and websites the agent can reach, then run it in a
 Docker container that can't see anything else.
 
