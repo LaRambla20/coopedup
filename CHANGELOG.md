@@ -1,5 +1,14 @@
 # Changelog
 
+## After Phase 5b: example.com can't be allowed
+
+- `example.com` and its subdomains are refused in `network.allow`, with the
+  reason: the box uses it to check that its firewall blocks websites. Before,
+  the box refused to start and blamed the firewall.
+- The firewall's message names the other cause: an allowed website that shares
+  an IP address with `example.com`. Run `coopedup generate` once in projects
+  already set up.
+
 ## After Phase 5b: browser tests
 
 - `make test-browser`: four tests of the page in your own Chromium (open a

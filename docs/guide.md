@@ -445,7 +445,7 @@ run `coopedup generate`. All keys are required, except `note`.
 | `agent` | `claude-code` (the only one for now) |
 | `mode` | `open` or `sealed` |
 | `paths` | rules: `pattern`, `access` (`hidden`, `scratch`, `read-only`, `read-write`), optional `note` |
-| `network.allow` | extra websites; the agent's own are always added |
+| `network.allow` | extra websites; the agent's own are always added. Not `example.com` or its subdomains |
 | `network.serverSideTools` | `true` allows web search and web fetch |
 | `secrets.env` | variable names |
 | `secrets.files` | must be `[]` for now |
@@ -482,6 +482,8 @@ coopedup doesn't start the box if anything looks wrong.
 | `… new items since the last run: too many` | review them in `coopedup gui` |
 | `Docker is not installed`, or Docker errors | `coopedup doctor` |
 | `the image build failed` | read the lines above it; check your internet connection |
+| `… can't be allowed: the box uses example.com` | remove it: the box needs it blocked, to check its firewall |
+| `example.com is reachable` | an allowed website probably shares its address: remove the one you added last. If you added none, the firewall isn't working |
 | the agent can't reach a website | the live view shows blocked names: **Allow next time**, save, start again |
 | `not in git history` fails in `verify` | the file was committed once: hide `.git`, or clean the history |
 

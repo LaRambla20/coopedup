@@ -83,6 +83,11 @@ class ConfigTest(unittest.TestCase):
             "duplicate": (changed("paths.1.pattern", "src"), "listed twice"),
             "domain url": (changed("network.allow", ["https://x.org"]), "domain"),
             "domain case": (changed("network.allow", ["PyPI.org"]), "lower case"),
+            "test domain": (changed("network.allow", ["example.com"]), "firewall"),
+            "test subdomain": (
+                changed("network.allow", ["www.example.com"]),
+                "firewall",
+            ),
             "tools type": (changed("network.serverSideTools", "no"), "true or false"),
             "secret value": (
                 changed("secrets.env", ["GH_TOKEN=abc"]),
@@ -94,6 +99,11 @@ class ConfigTest(unittest.TestCase):
             with self.subTest(name), self.assertRaises(ConfigError) as error:
                 parse_config(data)
             self.assertIn(message, str(error.exception), name)
+
+    def test_names_that_only_look_like_the_test_domain_are_fine(self) -> None:
+        for domain in ("notexample.com", "example.com.org"):
+            data = changed("network.allow", [domain])
+            self.assertEqual(parse_config(data).allow, (domain,))
 
     def test_schema_matches_the_code(self) -> None:
         schema = json.loads(SCHEMA.read_text())

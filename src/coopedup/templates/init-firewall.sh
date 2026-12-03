@@ -137,7 +137,8 @@ if [[ -z "$example_ip" || -z "$api_ip" ]]; then
 fi
 if curl -sS --max-time 5 -o /dev/null --resolve "example.com:443:$example_ip" \
      https://example.com 2>/dev/null; then
-  echo "init-firewall: ERROR example.com is reachable; firewall is NOT working" >&2
+  echo "init-firewall: ERROR example.com is reachable: the firewall is NOT working," >&2
+  echo "init-firewall:   or an allowed website shares its IP address ($example_ip)" >&2
   exit 1
 fi
 if curl -sS --max-time 3 -o /dev/null http://169.254.169.254/ 2>/dev/null; then

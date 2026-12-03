@@ -31,6 +31,10 @@ REQUIRED_DOMAINS: dict[str, tuple[str, ...]] = {
 }
 AGENTS = tuple(REQUIRED_DOMAINS)
 
+# The box checks at start, and verify checks again, that this one is blocked.
+# Subdomains too: they can share its IP addresses, which the firewall goes by.
+TEST_DOMAIN = "example.com"
+
 _DOMAIN = re.compile(
     r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
 )
@@ -128,6 +132,11 @@ def parse_config(data: object) -> Config:
             raise ConfigError(
                 f"{where} {domain!r} is not a domain name. Write it in lower "
                 "case without https:// or a path, e.g. 'pypi.org'"
+            )
+        if domain == TEST_DOMAIN or domain.endswith(f".{TEST_DOMAIN}"):
+            raise ConfigError(
+                f"{where} {domain!r} can't be allowed: the box uses {TEST_DOMAIN} "
+                "to check that its firewall blocks websites"
             )
         allow.append(domain)
     server_side_tools = network["serverSideTools"]
