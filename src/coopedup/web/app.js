@@ -21,6 +21,7 @@ const S = {
   step: 0, data: null, config: null, preview: null, error: null,
   selected: null, open: new Set(), counts: {}, saved: null, savedConfig: null, notice: null,
   keyOpen: null, // the picture's key: open until the first save, then as left
+  report: null, // what the run left to look at, once it ends
   visible: new Set(), // new items the person made visible, until saved
   live: { id: null, events: [], ended: false, source: null, flash: {}, onlyWalls: false, tile: null },
 };
@@ -1024,7 +1025,7 @@ function describe(event) {
 }
 
 // The live screen's top part changes only when these do
-const liveHead = () => `${S.live.id}|${S.live.ended}|${S.data.sessions.length}`;
+const liveHead = () => `${S.live.id}|${S.live.ended}|${S.data.sessions.length}|${!!S.report}`;
 
 function liveScreen() {
   const live = S.live;
@@ -1038,7 +1039,33 @@ function liveScreen() {
         sessions.map((x) => h("option", { value: x.id, selected: x.id === live.id },
           `${x.id.replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}/, "$1-$2-$3 $4:$5")} · ${x.mode}${x.ended ? "" : " (running)"} · ${count(x.events, "event")}`)))),
     h("p", { class: "lead" }, "This shows what the agent tried and what it got. It is for awareness: the box itself is what protects you. Connections made straight to an IP address, without a name, are blocked but not shown here."),
+    reportCard(),
     liveBody());
+}
+
+// Rule 12b: sent once by the server when the run ends, and kept only here
+function watchReport() {
+  const source = new EventSource(`/api/report?token=${encodeURIComponent(TOKEN)}`);
+  source.onmessage = (message) => {
+    source.close(); // or it would connect again and get the same report
+    S.report = JSON.parse(message.data);
+    if (stopped) showClosed(); // add it to the last screen
+    else render();
+  };
+}
+
+function reportCard() {
+  if (!S.report) return null;
+  const { changes, diff } = S.report;
+  return h("div", { class: "card report", role: "alert" },
+    h("div", { class: "row" },
+      h("h2", {}, "Look before you go on"),
+      h("span", { class: "badge bad" }, icon("warn"), "After the run")),
+    changes.length ? h("p", {}, "These could run on your computer later. Look before you open or commit them:") : null,
+    changes.length ? h("ul", { class: "plain small" }, changes.map((line) => h("li", {}, h("code", {}, breakable(line))))) : null,
+    diff ? h("p", {}, "The agent changed files you unlocked. Any agent you run here outside the box will follow them:") : null,
+    diff ? diffView(diff) : null,
+    h("p", { class: "muted small" }, "This isn't saved: it's only here and in your terminal."));
 }
 
 function liveBody() {
@@ -1138,11 +1165,12 @@ window.addEventListener("beforeunload", (ev) => { // closing or reloading the ta
 function showClosed() {
   stopped = true;
   clearInterval(pinger);
-  document.body.replaceChildren(h("main", { class: "closed" },
+  document.body.replaceChildren(h("main", { class: S.report ? "closed wide" : "closed" },
     h("h1", {}, "coopedup has stopped"),
-    h("p", { class: "muted" }, "You can close this tab. To open the setup page again, run coopedup gui in your project folder.")),
+    h("p", { class: "muted" }, "You can close this tab. To open the setup page again, run coopedup gui in your project folder."),
+    reportCard()),
     document.querySelector("footer")); // every page ends with it
-  window.close(); // browsers allow this only for some tabs
+  if (!S.report) window.close(); // browsers allow this only for some tabs
 }
 
 async function closeApp() {
@@ -1188,6 +1216,7 @@ matchMedia("(max-width: 767px)").addEventListener("change", () => setMenu(false)
 addEventListener("resize", () => { if (fitPicture()) render(); });
 setMenu(false);
 watchServer();
+watchReport();
 
 (async () => {
   try {

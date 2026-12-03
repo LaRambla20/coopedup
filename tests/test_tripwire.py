@@ -2,7 +2,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from coopedup.tripwire import changes, read_texts, report, snapshot, text_diff
+from coopedup.tripwire import (
+    changes,
+    diff_report,
+    read_texts,
+    report,
+    snapshot,
+    text_diff,
+)
 from tests.fixtures import make_reference_project
 
 
@@ -73,8 +80,44 @@ class TextDiffTest(unittest.TestCase):
         self.assertIn("+new", out)
         self.assertNotIn("+keep", out)
 
+    def test_never_reads_through_a_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            (root / "src").mkdir(parents=True)
+            private = Path(tmp) / "private"
+            private.mkdir()
+            (private / "CLAUDE.md").write_text("my key\n")
+            (root / "CLAUDE.md").symlink_to(private / "CLAUDE.md")
+            (root / "src").rmdir()
+            (root / "src").symlink_to(private)
+            (root / "AGENTS.md").symlink_to("AGENTS.md")  # a loop
+            rels = ("CLAUDE.md", "src/CLAUDE.md", "AGENTS.md")
+            self.assertEqual(read_texts(root, rels), dict.fromkeys(rels))
+
+    def test_a_missing_last_newline_keeps_lines_apart(self) -> None:
+        out = text_diff({"CLAUDE.md": "a"}, {"CLAUDE.md": "b"})
+        self.assertEqual(
+            out.splitlines()[3:],
+            ["-a", "\\ No newline at end of file"]
+            + ["+b", "\\ No newline at end of file"],
+        )
+
+    def test_control_codes_are_shown_not_obeyed(self) -> None:
+        sneaky = "run evil.sh\x1b[2K\x9b2K\u202e\u200b\u2028x\tcafé 🙂\n"
+        out = text_diff({"CLAUDE.md": ""}, {"CLAUDE.md": sneaky})
+        self.assertEqual(
+            out.splitlines()[3:],
+            ["+run evil.sh\\x1b[2K\\x9b2K\\u202e\\u200b\\u2028x\tcafé 🙂"],
+        )
+        # file names too, including a line break and bytes that aren't text
+        self.assertEqual(
+            changes({}, {"a\x1b[2K\nb\udcff/.envrc": "file:x"}),
+            ["new: a\\x1b[2K\\nb\\udcff/.envrc"],
+        )
+
     def test_nothing_changed_says_nothing(self) -> None:
         self.assertEqual(text_diff({"CLAUDE.md": "a\n"}, {"CLAUDE.md": "a\n"}), "")
+        self.assertEqual(diff_report(""), "")
 
 
 if __name__ == "__main__":

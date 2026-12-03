@@ -92,7 +92,7 @@ Run these in your project's folder.
    ```
    coopedup run
    ```
-   It prints a link to the **live view**, where you can watch what the agent
+   It opens the **live view**, where you can watch what the agent
    touches. When it stops, coopedup lists anything the agent left that could
    run on your computer later.
 
@@ -165,12 +165,13 @@ change to every file before anything is written.
   unless you choose read & write for that exact file (so the agent can run
   `/init`, say). Then coopedup prints what the agent changed in them after
   every run.
+- A page left open shows both when the run ends.
 - `coopedup verify`: proves the box hides what it should, with a ✅/❌ per
   check (⏭️ = skipped). Asks before writing its test files, and always removes
   them.
 - `coopedup gui`: the setup page in your browser. Click files and folders
   to open holes, choose websites and secrets, review the diff, save.
-- Live view: `coopedup run` prints a link to a page that shows what the
+- Live view: `coopedup run` opens a page that shows what the
   agent touches as it works, and which websites it looks up; blocked names
   get a dead-end address. Past sessions can be replayed.
 - The agent is told it's in a box: hidden files aren't lost, and it should

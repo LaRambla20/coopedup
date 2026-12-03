@@ -1,5 +1,19 @@
 # Changelog
 
+## After Phase 5b: what the agent left, on the page
+
+- When a run ends, the page shows what the terminal prints: files that could
+  run on your computer, and what changed in unlocked instruction files. It
+  stays after coopedup stops, until you close the tab, and is never saved.
+- `coopedup run` opens the live page in your browser: the agent's full-screen
+  display covered the link (`--no-gui` turns the page off, as before).
+- Fix (security): the instruction-file diff no longer follows links, so a file
+  swapped for a link to a private one isn't read.
+- Fix (security): control codes and invisible characters in what the agent
+  wrote, or in its file names, are shown (as `\x1b`, say) instead of obeyed, so
+  they can't disguise a change in the terminal or on the page.
+- Fix: a last line without a newline ran into the next line of the diff.
+
 ## After Phase 5b: small design fixes
 
 - The page's smallest text is 13px, disabled buttons stay readable, and the

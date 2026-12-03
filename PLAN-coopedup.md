@@ -673,14 +673,15 @@ Each phase ends with passing tests and a short demo for the user.
   - a few Playwright tests (dev-only dependency, not shipped) for: open a
     hole, add a wildcard rule, save, check `config.json`
     (Deferred in Phase 4: Playwright downloads a browser of about 150 MB.
-    The flow was checked by hand in Chrome instead. Add the tests when the
-    user wants them.)
+    The flow was checked by hand in Chrome, and on 2026-12-03 again with the
+    Playwright MCP server; all steps passed. Automated tests in the repo are
+    still to do: add them when the user wants the dependency.)
 
 ### Phase 5: Live view
 - `coopedup monitor` inside the container: inotify watcher, DNS logging,
   hook/transcript reader, writing to the event log.
 - `coopedup run` also starts the GUI in live mode (`--no-gui` to skip it) and
-  prints the page's URL.
+  opens the page (it also prints its URL).
 - Page: lighting up holes, walls and lines, the command list with filters,
   the blocked-attempts counter, and session replay.
 - **Tests:**
@@ -698,8 +699,8 @@ Each phase ends with passing tests and a short demo for the user.
 - New items: hidden until decided; `coopedup run` lists them, opens the
   page and waits for **Review**, then "Save and start the agent" (or `start` typed in the
   terminal); the same page then becomes the live view.
-- Not done yet: the instruction-file diff on the live page (it's printed in
-  the terminal only).
+- The instruction-file diff and the tripwire's list are also shown on the live
+  page when the run ends (kept in memory only).
 
 ### Phase 6: Codex
 - Agent profile: required domains, config location, login volume, how to

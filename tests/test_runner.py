@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,7 @@ from coopedup.doctor import Facts, evaluate
 from coopedup.generator import project_files
 from coopedup.patterns import Mount, Plan, PlanError
 from coopedup.runner import (
+    Box,
     check_up_to_date,
     docker_run_args,
     host_dns_servers,
@@ -15,6 +17,8 @@ from coopedup.runner import (
     plan_tsv,
     project_id,
     remove_old_images,
+    run,
+    start_live_page,
 )
 
 PROJECT = Path("/home/u/proj")
@@ -125,6 +129,57 @@ class DnsTest(unittest.TestCase):
             self.assertEqual(
                 host_dns_servers((Path(tmp, "missing"),)), ["8.8.8.8", "8.8.4.4"]
             )
+
+
+class ReportTest(unittest.TestCase):
+    def test_the_page_gets_what_the_agent_left(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "CLAUDE.md").write_text("a\n")
+            plan = Plan((), (), unlocked=("CLAUDE.md",))
+            box = Box("docker", [], root, Config(), plan, "box", root / "state")
+            running, server = mock.Mock(), mock.Mock()
+
+            def agent() -> int:
+                (root / "CLAUDE.md").write_text("a\nb\n")
+                (root / ".envrc").write_text("x\n")
+                return 0
+
+            running.process.wait.side_effect = agent
+            with (
+                mock.patch("coopedup.runner.prepare", return_value=box),
+                mock.patch("coopedup.runner.start", return_value=running),
+                mock.patch("coopedup.runner.start_live_page", return_value=server),
+                mock.patch("coopedup.runner.remember_project"),
+                mock.patch("sys.stdout"),
+            ):
+                self.assertEqual(run(root, "agent", []), 0)
+        report = server.publish.call_args.args[0]
+        self.assertEqual(report["changes"], ["new: .envrc", "changed: CLAUDE.md"])
+        self.assertIn("+b\n", report["diff"])
+        names = [c[0] for c in server.method_calls]
+        self.assertLess(names.index("publish"), names.index("shutdown"))
+
+
+class LivePageTest(unittest.TestCase):
+    def test_opens_only_on_a_desktop_terminal(self) -> None:
+        for desktop, tty, opened in (
+            ({"DISPLAY": ":0"}, True, True),
+            ({"WAYLAND_DISPLAY": "wayland-0"}, True, True),
+            ({}, True, False),
+            ({"DISPLAY": ":0"}, False, False),
+        ):
+            with (
+                self.subTest(desktop=desktop, tty=tty),
+                mock.patch("coopedup.gui.GuiServer"),
+                mock.patch("coopedup.gui._open_quietly") as browser,
+                mock.patch.dict(os.environ, desktop, clear=True),
+                mock.patch("sys.stdin") as stdin,
+                mock.patch("sys.stdout"),
+            ):
+                stdin.isatty.return_value = tty
+                start_live_page(PROJECT, Path("/session"))
+                self.assertEqual(browser.called, opened)
 
 
 class ProjectTest(unittest.TestCase):

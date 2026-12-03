@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -189,6 +190,27 @@ class GuiTest(PageCase):
             body.decode().split("\n\n")[:3],
             ['data: {"kind":"dns"}', 'data: {"kind":"file"}', "event: end\ndata: {}"],
         )
+
+    def test_report_reaches_an_open_page_before_the_run_exits(self) -> None:
+        self.assertEqual(self.request("GET", "/api/report", token=None)[0], 403)
+        got: list[bytes] = []
+
+        def listen() -> None:
+            got.append(self.request("GET", "/api/report")[2])
+
+        page = threading.Thread(target=listen)
+        page.start()
+        for _ in range(100):
+            if self.server.listeners:
+                break
+            time.sleep(0.02)
+        self.server.publish({"changes": ["new: .envrc"], "diff": "+x\n"})
+        self.assertTrue(self.server.listeners[0].is_set())
+        page.join(timeout=3)
+        self.assertEqual(
+            got, [b'data: {"changes": ["new: .envrc"], "diff": "+x\\n"}\n\n']
+        )
+        self.assertFalse(list(self.server.state.rglob("*")))  # never saved
 
     def test_event_stream_refuses_odd_session_names(self) -> None:
         for bad in ("../../etc", "20261130-1", ""):

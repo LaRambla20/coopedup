@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import io
 import os
 from pathlib import Path
 
@@ -43,6 +44,16 @@ def snapshot(root: Path) -> Snapshot:
     return seen
 
 
+def printable(text: str) -> str:
+    """The agent chooses file names and text: show control codes, and invisible
+    or direction-changing characters, as \\x1b, \\u202e... so they can't hide
+    or disguise anything. A line break too: callers keep their own."""
+    return "".join(
+        c if c == "\t" or c.isprintable() else c.encode("unicode_escape").decode()
+        for c in text
+    )
+
+
 def changes(before: Snapshot, after: Snapshot) -> list[str]:
     """Plain-language lines, one per added, changed or removed item."""
     lines = []
@@ -60,7 +71,7 @@ def changes(before: Snapshot, after: Snapshot) -> list[str]:
             lines.append(f"removed: {rel}")
         else:
             lines.append(f"changed: {rel}")
-    return lines
+    return [printable(line) for line in lines]
 
 
 def report(lines: list[str]) -> str:
@@ -75,38 +86,53 @@ def report(lines: list[str]) -> str:
 
 
 def read_texts(root: Path, rels: tuple[str, ...]) -> dict[str, str | None]:
-    """The current text of each file; None when it's missing or unreadable."""
+    """The current text of each file; None when it's missing or unreadable.
+
+    Never through a link: the agent could swap the file, or a folder above
+    it, for a link to one of the user's private files.
+    """
+    root = root.resolve()
     texts: dict[str, str | None] = {}
     for rel in rels:
+        path = root / rel
         try:
-            texts[rel] = (root / rel).read_text(encoding="utf-8", errors="replace")
-        except OSError:
+            if path.resolve() != path or not path.is_file():
+                texts[rel] = None
+                continue
+            texts[rel] = path.read_text(encoding="utf-8", errors="replace")
+        except (OSError, RuntimeError):  # RuntimeError: a loop of links
             texts[rel] = None
     return texts
 
 
 def text_diff(before: dict[str, str | None], after: dict[str, str | None]) -> str:
     """What the agent changed in the unlocked instruction files, as a diff."""
-    parts = []
+    parts: list[str] = []
     for rel in sorted(before):
         old, new = before[rel], after.get(rel)
         if old == new:
             continue
-        parts.append(
-            "".join(
-                difflib.unified_diff(
-                    (old or "").splitlines(keepends=True),
-                    (new or "").splitlines(keepends=True),
-                    fromfile=f"{rel} (before)" if old is not None else "/dev/null",
-                    tofile=f"{rel} (after)" if new is not None else "/dev/null",
-                )
-            )
+        lines = difflib.unified_diff(
+            list(io.StringIO(old or "", newline="\n")),  # splitlines() would
+            list(io.StringIO(new or "", newline="\n")),  # drop odd line breaks
+            fromfile=f"{printable(rel)} (before)" if old is not None else "/dev/null",
+            tofile=f"{printable(rel)} (after)" if new is not None else "/dev/null",
         )
-    if not parts:
+        # A last line without a newline must not run into the next one.
+        parts.extend(
+            printable(line.removesuffix("\n"))
+            + ("\n" if line.endswith("\n") else "\n\\ No newline at end of file\n")
+            for line in lines
+        )
+    return "".join(parts)
+
+
+def diff_report(diff: str) -> str:
+    if not diff:
         return ""
     return (
         "coopedup: the agent changed files you unlocked. Any agent you run "
-        "here outside the box will follow them:\n" + "".join(parts)
+        f"here outside the box will follow them:\n{diff}"
     )
 
 

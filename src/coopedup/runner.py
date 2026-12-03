@@ -24,7 +24,14 @@ from coopedup.config import CONFIG_PATH, Config, load_config
 from coopedup.generator import GENERATED, project_files
 from coopedup.live import Recorder, end_session, new_session
 from coopedup.patterns import Plan, PlanError, build_plan
-from coopedup.tripwire import changes, read_texts, report, snapshot, text_diff
+from coopedup.tripwire import (
+    changes,
+    diff_report,
+    read_texts,
+    report,
+    snapshot,
+    text_diff,
+)
 
 # Root needs these for the firewall (NET_ADMIN, NET_RAW as in the reference),
 # to run the box's DNS server on port 53 (NET_BIND_SERVICE), to switch to
@@ -338,22 +345,30 @@ def run(project: Path, mode: str, extra: list[str], *, live_page: bool = True) -
         finally:
             running.finish()
             remember_project(box)
-            sys.stdout.write(report(changes(before, snapshot(box.project))))
-            sys.stdout.write(
-                text_diff(texts, read_texts(box.project, box.plan.unlocked))
-            )
+            found = changes(before, snapshot(box.project))
+            diff = text_diff(texts, read_texts(box.project, box.plan.unlocked))
+            sys.stdout.write(report(found) + diff_report(diff))
+            sys.stdout.flush()
+            if server is not None and (found or diff):
+                server.publish({"changes": found, "diff": diff})
     finally:
         if server is not None:
             server.shutdown()
 
 
 def start_live_page(project: Path, session: Path) -> Any:
-    """The setup page in live mode, in the background; prints its link."""
-    from coopedup.gui import GuiServer  # the CLI works without the page
+    """The setup page in live mode, in the background. Prints its link and opens
+    it: the agent's full-screen display covers the link at once."""
+    from coopedup.gui import GuiServer, _open_quietly  # the CLI works without
 
     server = GuiServer(project, live=session)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"coopedup: watch the agent live at {server.url}", flush=True)
+    # Without a desktop, webbrowser may pick a text browser, which would take
+    # the terminal away from the agent.
+    desktop = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    if desktop and sys.stdin.isatty():
+        _open_quietly(server.url)
     return server
 
 

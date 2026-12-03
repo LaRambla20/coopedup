@@ -17,6 +17,7 @@ import re
 import secrets
 import sys
 import threading
+import time
 import webbrowser
 from collections.abc import Callable
 from dataclasses import asdict
@@ -106,10 +107,22 @@ class GuiServer(ThreadingHTTPServer):
         self.start_event = start
         self.starts = starts  # what that starts: "agent" or "shell"
         self.closed = threading.Event()  # set by the page's Close button
+        # What the run left to look at (rule 12b). In memory only, never saved.
+        self.report: dict[str, Any] | None = None
+        self.report_ready = threading.Event()
+        self.listeners: list[threading.Event] = []  # each set once told
 
     def go_live(self, session: Path) -> None:
         """The agent started: the page switches to the live view."""
         self.live = session
+
+    def publish(self, report: dict[str, Any]) -> None:
+        """The run ended: tell every open page before `coopedup run` exits."""
+        self.report = report
+        self.report_ready.set()
+        deadline = time.monotonic() + 2
+        for told in list(self.listeners):
+            told.wait(max(0, deadline - time.monotonic()))
 
     @property
     def port(self) -> int:
@@ -180,6 +193,25 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass  # the page was closed
 
+    def _report(self) -> None:
+        """One event, when the run ends with something to look at."""
+        told = threading.Event()
+        self.server.listeners.append(told)
+        try:
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream")
+            for name, value in SECURITY_HEADERS.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.flush()
+            self.server.report_ready.wait()
+            self.wfile.write(f"data: {json.dumps(self.server.report)}\n\n".encode())
+            self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the page was closed
+        finally:
+            told.set()
+
     def _json(self, data: object, status: HTTPStatus = HTTPStatus.OK) -> None:
         self._send(status, json.dumps(data).encode(), "application/json")
 
@@ -205,6 +237,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/sessions":
             if self._guard(token=True):
                 self._json({"sessions": list_sessions(self.server.state)})
+        elif path == "/api/report":  # like /api/events, the token is in the URL
+            if self._guard(token=True):
+                self._report()
         elif path == "/api/events":  # the token comes in the URL: EventSource
             if self._guard(token=True):  # can't send headers
                 self._stream(

@@ -143,8 +143,9 @@ writable in the box: git hooks and config, `.claude/`, `.mcp.json`,
 few more. They can still be **readable**: hide your `.env` yourself.
 
 `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md` are locked too, unless you give
-that exact file a read & write rule (for `/init`, say). coopedup then prints
-what the agent changed in it after each run.
+that exact file a read & write rule (for `/init`, say). coopedup then shows
+what the agent changed in it after each run, in the terminal and on the page.
+Invisible characters and control codes show as `\x1b` or similar.
 
 ### Links
 
@@ -215,7 +216,8 @@ A change to the rules applies from the **next** start.
 
 ### The live view
 
-`coopedup run` prints a link: "watch the agent live at …". It shows the files
+`coopedup run` opens a page in your browser (without a desktop, it only prints
+the link: "watch the agent live at …"). It shows the files
 the agent touches, the tools it uses and the websites it looks up.
 
 - Tiles flash green when something is used, dashed red when the agent hits a
@@ -225,6 +227,11 @@ the agent touches, the tools it uses and the websites it looks up.
   you to a file's rule. Save, then start the agent again.
 - "seen by coopedup" was observed from outside the agent; "reported by the
   agent" is what the agent's tools said.
+
+When the run ends, the page also shows what the terminal prints: files the
+agent left that could run on your computer, and what it changed in unlocked
+instruction files. It stays until you close the tab and is never saved, so a
+replayed session doesn't have it.
 
 It is for awareness: the box is what protects you.
 
