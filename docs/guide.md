@@ -23,7 +23,7 @@ Skip this if `coopedup --version` works. You need git, Docker and
 [uv](https://docs.astral.sh/uv/). Download coopedup once:
 
 ```
-git clone git@github.com:LaRambla20/coopedup_python.git ~/coopedup
+git clone git@github.com:LaRambla20/coopedup.git ~/coopedup
 ```
 
 Then, in **your project's folder**, put `uv run --project ~/coopedup` in front

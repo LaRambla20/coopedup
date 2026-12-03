@@ -44,7 +44,7 @@ command, flag and setting.
 ### Install coopedup (once)
 
 ```
-git clone git@github.com:LaRambla20/coopedup_python.git ~/coopedup
+git clone git@github.com:LaRambla20/coopedup.git ~/coopedup
 uv tool install ~/coopedup
 coopedup doctor
 ```
