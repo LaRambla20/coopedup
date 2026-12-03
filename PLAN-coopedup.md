@@ -883,8 +883,9 @@ Phases 10–17.)
 - **Tell the agent what it can reach** (agentcage's read-only
   `GET /v1/allowlist`). The agent guesses, hits walls and retries. A
   read-only list of allowed websites and open folders, pointed to from the
-  managed settings, saves those attempts. Check the Claude Code docs for
-  the right place first.
+  managed settings, saves those attempts. Started: `claudeMd` in the managed
+  settings carries general instructions (`templates/agent-notes.md`); the
+  list itself is still to do.
 - **Folders outside the project** (agentbox's `--add-dir`). Rule 3 already
   allows it after a warning that shows the real path; the page still says
   "isn't supported yet". Build it there, never as a quiet command-line flag.

@@ -141,8 +141,12 @@ def managed_settings(config: Config) -> dict[str, object]:
     - "mcp__*" denies every MCP tool; allowManagedMcpServersOnly with an empty
       allowedMcpServers admits no MCP server; disableClaudeAiConnectors turns
       off claude.ai connectors
+    - claudeMd (managed settings only) loads before any other CLAUDE.md:
+      https://code.claude.com/docs/en/memory (checked 2026-12-03). It is
+      advice; the mounts and the firewall do the hiding and blocking.
     """
     return {
+        "claudeMd": read_asset("templates/agent-notes.md"),
         "permissions": {"deny": [*_deny_rules(config, "//workspace/"), "mcp__*"]},
         "allowManagedHooksOnly": True,
         "hooks": {

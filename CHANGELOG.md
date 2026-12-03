@@ -1,5 +1,13 @@
 # Changelog
 
+## After Phase 5b: the agent is told about the box
+
+- The agent gets short instructions at the start (`claudeMd` in the managed
+  settings): hidden files look empty on purpose and aren't lost, and it
+  should work with made-up data rather than ask for the real data. The text
+  is in `templates/agent-notes.md` and in the user guide. Run
+  `coopedup generate` once in projects already set up.
+
 ## After Phase 5b: fixes to the page
 
 - Fix: an allowed website from a group (such as `pypi.org`, when the rest of

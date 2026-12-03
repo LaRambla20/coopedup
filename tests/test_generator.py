@@ -53,6 +53,13 @@ class GoldenTest(unittest.TestCase):
 
 
 class GeneratorTest(unittest.TestCase):
+    def test_the_agent_is_told_what_the_guide_says(self) -> None:
+        files = generate(Config(), None, None)
+        managed = json.loads(files[".coopedup/generated/managed-settings.json"])
+        self.assertIn("made-up data", managed["claudeMd"])
+        guide = Path(__file__).parents[1] / "docs" / "guide.md"
+        self.assertIn(managed["claudeMd"], guide.read_text(encoding="utf-8"))
+
     def test_managed_settings_use_absolute_paths_and_block_mcp(self) -> None:
         files = generate(REFERENCE, None, None)
         managed = json.loads(files[".coopedup/generated/managed-settings.json"])

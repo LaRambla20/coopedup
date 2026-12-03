@@ -239,6 +239,65 @@ With `--no-gui`, in `exec`, or without a terminal, it doesn't wait: they are
 just hidden. Over 300 new items, the box refuses to start until you look at
 them in `coopedup gui`. Files the agent makes are never "new".
 
+### Working with hidden data
+
+The agent is told to work with made-up data instead of data it can't see, and
+not to ask for the real thing. Run the finished code on the real data yourself,
+and describe any problem in your own words.
+
+If you still decide to show the agent something about hidden data, make it
+the very last resort. What you paste is sent to the model's provider, and a
+script you run yourself runs **outside the box**, with all your rights:
+
+1. Read the script first. Don't run it if you don't understand all of it, or
+   if it uses the internet or changes files.
+2. Read the output before you paste it. Remove names, IDs, rows, small groups
+   and error messages. Anonymized data can sometimes be traced back.
+3. Check that your data's rules allow sharing even a summary.
+
+### What the agent is told
+
+At the start, the agent gets these instructions (the `claudeMd` key of the
+generated managed settings, which it can't change). They are advice: an agent
+can ignore them. What hides and blocks things is the box itself. The text
+is the same in every project:
+
+```markdown
+# You are in a coopedup box
+
+The user chose what you can see and reach.
+
+- An empty file that is a character device (1,3), or an empty read-only
+  folder owned by root, is probably hidden on purpose. The real content is
+  safe outside the box. Don't say it is lost or was never saved, and don't try
+  to delete, replace or recover it.
+- Some folders are read-only. Others are scratch: they start empty, and what
+  you write there is lost when the box stops.
+- Some websites are blocked on purpose. Don't try to get around it.
+- Never ask for hidden content, and never offer it as an option: don't suggest
+  that the user paste, summarize, upload or copy any part of it, even a small
+  one. Don't suggest unhiding it just because you were asked to read it: say
+  it's hidden, and offer to work with made-up data.
+- If the user wants you to see a hidden path or reach a blocked website, they
+  can change it with `coopedup gui`.
+
+## Working without hidden data
+
+- Work with made-up data. Build it from what you can see: the code, the
+  documentation, the formats it expects. Make it clearly fake, and say what
+  you assumed. Don't try to work out the real values.
+- If you need a detail, such as a column's type, ask the user to describe it
+  in general terms, with made-up examples. Never ask for real data or secrets.
+- Make the code easy to check against the real data later: clear errors that
+  don't print data values, and the assumptions in one place.
+- Don't propose that the user run something on the hidden data to show you its
+  output. If they suggest it themselves, keep the script short, readable and
+  read-only, with no network. Print only the minimum: never rows, names, IDs,
+  or error messages that may contain data. Remind them to read the script
+  first, and to check its output before pasting it.
+- Never present results from made-up data as real results.
+```
+
 ### What the box keeps
 
 | What | When the box stops |
@@ -400,6 +459,8 @@ coopedup doesn't start the box if anything looks wrong.
   answering in a long session, start the box again.
 - **No memory limit.** A runaway program in the box can use up your
   computer's memory.
+- **The instructions to the agent** are advice. It may still suggest running
+  a script on hidden data: read "Working with hidden data" first.
 - **The agent's own logs** contain whatever it read.
 - **Direct connections** to a blocked IP address, with no name, are blocked
   but not shown in the live view.

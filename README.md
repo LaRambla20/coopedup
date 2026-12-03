@@ -161,6 +161,8 @@ change to every file before anything is written.
 - Live view: `coopedup run` prints a link to a page that shows what the
   agent touches as it works, and which websites it looks up; blocked names
   get a dead-end address. Past sessions can be replayed.
+- The agent is told it's in a box: hidden files aren't lost, and it should
+  work with made-up data ([the exact text](docs/guide.md#what-the-agent-is-told)).
 
 ## Development
 
