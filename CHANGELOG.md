@@ -6,7 +6,9 @@
   "Your computer" card on Welcome looks like the rest of the product.
 - The picture is drawn as wide as its card, so its text no longer shrinks in
   medium windows.
-- Website names break at a dot, not in the middle of a word.
+- README: a new "How coopedup works" diagram for non-experts.
+- Website names break at a dot, not in the middle of a word, and long ones stay
+  inside their card.
 
 ## After Phase 5b: tests clean up
 

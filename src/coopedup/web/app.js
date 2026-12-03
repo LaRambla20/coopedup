@@ -748,7 +748,7 @@ function cloudPanel() {
           net.allow = on ? net.allow.filter((d) => !domains.includes(d)) : [...net.allow, ...domains.filter((d) => !net.allow.includes(d))];
           changed();
         } }),
-        h("span", {}, name, h("br"), h("span", { class: "muted small" }, domains.join(", "))));
+        h("span", {}, name, h("br"), h("span", { class: "muted small" }, breakable(domains.join(", "), /(?=\.)/))));
     }),
     singleSites(net.allow, S.data.groups).map((d) =>
       h("div", { class: "domain" }, h("code", {}, breakable(d, /(?=\.)/)),

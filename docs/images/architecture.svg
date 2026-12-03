@@ -1,107 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1410 1412" width="1410" height="1412">
-  <defs>
-    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="10" refY="3.5" orient="auto">
-      <polygon points="0 0, 10 3.5, 0 7" fill="#1e1e1e" />
-    </marker>
-  </defs>
-  <rect x="0" y="0" width="1410" height="1412" fill="#ffffff" />
-  <rect x="287.5" y="40" width="160" height="84" rx="8" ry="8" fill="#a5d8ff" stroke="#1971c2" stroke-width="2" opacity="1" />
-  <rect x="207.5" y="204" width="320" height="132" rx="8" ry="8" fill="#a5d8ff" stroke="#1971c2" stroke-width="2" opacity="1" />
-  <rect x="542.5" y="440" width="220" height="84" rx="8" ry="8" fill="#ffd8a8" stroke="#e8590c" stroke-width="2" opacity="1" />
-  <rect x="252.5" y="416" width="230" height="132" rx="8" ry="8" fill="#ffd8a8" stroke="#e8590c" stroke-width="2" opacity="1" />
-  <rect x="510" y="628" width="320" height="132" rx="8" ry="8" fill="#b2f2bb" stroke="#2f9e44" stroke-width="2" opacity="1" />
-  <rect x="822.5" y="416" width="300" height="132" rx="8" ry="8" fill="#b2f2bb" stroke="#2f9e44" stroke-width="2" opacity="1" />
-  <rect x="515" y="840" width="310" height="132" rx="8" ry="8" fill="#d0bfff" stroke="#7048e8" stroke-width="2" opacity="1" />
-  <rect x="510" y="1052" width="320" height="108" rx="8" ry="8" fill="#d0bfff" stroke="#7048e8" stroke-width="2" opacity="1" />
-  <rect x="40" y="1252" width="280" height="108" rx="8" ry="8" fill="#d0bfff" stroke="#7048e8" stroke-width="2" opacity="1" />
-  <rect x="380" y="1264" width="240" height="84" rx="8" ry="8" fill="#dee2e6" stroke="#495057" stroke-width="2" opacity="1" />
-  <rect x="680" y="1240" width="320" height="132" rx="8" ry="8" fill="#ffc9c9" stroke="#e03131" stroke-width="2" opacity="1" />
-  <rect x="1060" y="1240" width="310" height="132" rx="8" ry="8" fill="#ffec99" stroke="#f08c00" stroke-width="2" opacity="1" />
-  <polyline points="367.5,124 367.5,204" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <polyline points="367.5,336 367.5,416" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <polyline points="367.5,548 670,628" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <polyline points="652.5,524 670,628" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <polyline points="972.5,548 670,628" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <polyline points="670,760 670,840" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <polyline points="670,972 670,1052" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <polyline points="670,1160 180,1252" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <polyline points="670,1160 500,1264" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <polyline points="670,1160 840,1240" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <polyline points="670,1160 1215,1240" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#arrowhead)" />
-  <text x="367.5" y="88" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#1971c2" text-anchor="middle">
-    <tspan x="367.5" dy="0">You</tspan>
-  </text>
-  <text x="367.5" y="256" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#1971c2" text-anchor="middle">
-    <tspan x="367.5" dy="0">CHOOSE what the agent may use</tspan>
-    <tspan x="367.5" dy="20">(click in the setup page,</tspan>
-    <tspan x="367.5" dy="20">or type commands)</tspan>
-  </text>
-  <text x="652.5" y="488" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#e8590c" text-anchor="middle">
-    <tspan x="652.5" dy="0">Your project files</tspan>
-  </text>
-  <text x="367.5" y="468" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#e8590c" text-anchor="middle">
-    <tspan x="367.5" dy="0">SAVED: your choices</tspan>
-    <tspan x="367.5" dy="20">(one settings file</tspan>
-    <tspan x="367.5" dy="20">in your project)</tspan>
-  </text>
-  <text x="670" y="680" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#2f9e44" text-anchor="middle">
-    <tspan x="670" dy="0">BUILD: coopedup makes the box</tspan>
-    <tspan x="670" dy="20">(and refuses to start</tspan>
-    <tspan x="670" dy="20">if anything looks wrong)</tspan>
-  </text>
-  <text x="972.5" y="468" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#2f9e44" text-anchor="middle">
-    <tspan x="972.5" dy="0">PROVE IT: coopedup verify</tspan>
-    <tspan x="972.5" dy="20">(hides fake secrets, then</tspan>
-    <tspan x="972.5" dy="20">searches the box for them)</tspan>
-  </text>
-  <text x="670" y="892" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#7048e8" text-anchor="middle">
-    <tspan x="670" dy="0">LOCK: the box locks itself</tspan>
-    <tspan x="670" dy="20">(turns on the website list,</tspan>
-    <tspan x="670" dy="20">checks hidden folders)</tspan>
-  </text>
-  <text x="670" y="1102" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#7048e8" text-anchor="middle">
-    <tspan x="670" dy="0">WORK: the agent works inside</tspan>
-    <tspan x="670" dy="20">(no admin rights)</tspan>
-  </text>
-  <text x="180" y="1302" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#7048e8" text-anchor="middle">
-    <tspan x="180" dy="0">Folders you allowed</tspan>
-    <tspan x="180" dy="20">(hidden ones look empty)</tspan>
-  </text>
-  <text x="500" y="1312" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#495057" text-anchor="middle">
-    <tspan x="500" dy="0">Websites you allowed</tspan>
-  </text>
-  <text x="840" y="1292" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#e03131" text-anchor="middle">
-    <tspan x="840" dy="0">Blocked: everything else</tspan>
-    <tspan x="840" dy="20">(other websites, hidden files,</tspan>
-    <tspan x="840" dy="20">the rest of your computer)</tspan>
-  </text>
-  <text x="1215" y="1292" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="16" fill="#f08c00" text-anchor="middle">
-    <tspan x="1215" dy="0">AFTERWARDS: warnings about</tspan>
-    <tspan x="1215" dy="20">anything it left that could</tspan>
-    <tspan x="1215" dy="20">run on your computer later</tspan>
-  </text>
-  <text x="367.5" y="381.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
-    <tspan x="367.5" dy="0">save</tspan>
-  </text>
-  <text x="661.25" y="581.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
-    <tspan x="661.25" dy="0">file names only</tspan>
-  </text>
-  <text x="821.25" y="593.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
-    <tspan x="821.25" dy="0">tests</tspan>
-  </text>
-  <text x="670" y="805.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
-    <tspan x="670" dy="0">start</tspan>
-  </text>
-  <text x="425" y="1211.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
-    <tspan x="425" dy="0">can use</tspan>
-  </text>
-  <text x="585" y="1217.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
-    <tspan x="585" dy="0">can reach</tspan>
-  </text>
-  <text x="755" y="1205.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
-    <tspan x="755" dy="0">can't reach</tspan>
-  </text>
-  <text x="942.5" y="1205.25" font-family="Virgil, Segoe UI Emoji, Helvetica, Arial, sans-serif" font-size="14" fill="#1e1e1e" text-anchor="middle">
-    <tspan x="942.5" dy="0">then</tspan>
-  </text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1030" width="1280" height="1030" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif">
+<title>How coopedup works</title>
+<defs><marker id="tip" viewBox="0 0 12 10" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0 L12 5 L0 10 z" fill="#1e1e1e"/></marker>
+<marker id="bar" viewBox="0 0 6 24" markerWidth="6" markerHeight="24" refX="3" refY="12" orient="auto" markerUnits="userSpaceOnUse"><path d="M3 0 V24" stroke="#e03131" stroke-width="4"/></marker></defs>
+<rect width="1280" height="1030" fill="#ffffff"/>
+<text x="640.0" y="66.0" font-size="36" fill="#1e1e1e" text-anchor="middle" data-max="1200" font-weight="700">How coopedup works</text>
+<text x="640.0" y="103.0" font-size="19" fill="#495057" text-anchor="middle" data-max="1200">Your coding agent works inside a locked box. You decide what it can use.</text>
+<rect x="40" y="150" width="360" height="200" rx="14" fill="#a5d8ff" stroke="#1971c2" stroke-width="2"/>
+<circle cx="80" cy="190" r="20" fill="#1971c2"/>
+<text x="80.0" y="197.0" font-size="20" fill="#ffffff" text-anchor="middle" data-max="40" font-weight="700">1</text>
+<text x="112" y="197.0" font-size="22" fill="#1e1e1e" text-anchor="start" data-max="278" font-weight="700">You choose</text>
+<text x="64" y="247.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">In a page in your browser, you pick</text>
+<text x="64" y="269.9" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">the files, the websites and the secrets</text>
+<text x="64" y="292.9" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">the agent may use. Nothing starts</text>
+<text x="64" y="315.9" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">until you have saved your choices.</text>
+<rect x="460" y="150" width="360" height="200" rx="14" fill="#b2f2bb" stroke="#2f9e44" stroke-width="2"/>
+<circle cx="500" cy="190" r="20" fill="#2f9e44"/>
+<text x="500.0" y="197.0" font-size="20" fill="#ffffff" text-anchor="middle" data-max="40" font-weight="700">2</text>
+<text x="532" y="197.0" font-size="22" fill="#1e1e1e" text-anchor="start" data-max="278" font-weight="700">coopedup builds the box</text>
+<text x="484" y="247.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">It turns your choices into a box</text>
+<text x="484" y="269.9" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">on your own computer. If anything</text>
+<text x="484" y="292.9" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">looks wrong, it refuses to start.</text>
+<rect x="880" y="150" width="360" height="200" rx="14" fill="#e5dbff" stroke="#7048e8" stroke-width="2"/>
+<circle cx="920" cy="190" r="20" fill="#7048e8"/>
+<text x="920.0" y="197.0" font-size="20" fill="#ffffff" text-anchor="middle" data-max="40" font-weight="700">3</text>
+<text x="952" y="197.0" font-size="22" fill="#1e1e1e" text-anchor="start" data-max="278" font-weight="700">The box locks itself</text>
+<text x="904" y="247.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">Before the agent starts, the box</text>
+<text x="904" y="269.9" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">shuts out all other websites, and</text>
+<text x="904" y="292.9" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">checks that hidden files really</text>
+<text x="904" y="315.9" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="320">look empty.</text>
+<polyline points="404,250 454,250" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#tip)"/>
+<polyline points="824,250 874,250" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="40" y="430" width="780" height="380" rx="14" fill="#e5dbff" stroke="#7048e8" stroke-width="2"/>
+<circle cx="80" cy="470" r="20" fill="#7048e8"/>
+<text x="80.0" y="477.0" font-size="20" fill="#ffffff" text-anchor="middle" data-max="40" font-weight="700">4</text>
+<text x="112" y="477.0" font-size="22" fill="#1e1e1e" text-anchor="start" data-max="690" font-weight="700">The agent works inside the box</text>
+<text x="112" y="509.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="690">It has no admin rights. You can watch what it does, live in your browser.</text>
+<polyline points="1060,354 1060,390 430,390 430,424" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="70" y="595" width="170" height="130" rx="14" fill="#ffffff" stroke="#7048e8" stroke-width="2"/>
+<text x="155.0" y="665.0" font-size="20" fill="#1e1e1e" text-anchor="middle" data-max="170" font-weight="700">The agent</text>
+<rect x="410" y="545" width="380" height="110" rx="14" fill="#ffd8a8" stroke="#e8590c" stroke-width="2"/>
+<text x="430" y="580.0" font-size="20" fill="#1e1e1e" text-anchor="start" data-max="345" font-weight="700">Files you allowed</text>
+<text x="430" y="611.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="350">It can read them, and change them</text>
+<text x="430" y="634.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="350">if you said so.</text>
+<rect x="410" y="675" width="380" height="115" rx="14" fill="#fff4e6" stroke="#e8590c" stroke-width="2" stroke-dasharray="8 6"/>
+<text x="430" y="710.0" font-size="20" fill="#1e1e1e" text-anchor="start" data-max="345" font-weight="700">Files you hid</text>
+<text x="430" y="741.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="350">It sees the names, but not what&#x27;s inside.</text>
+<text x="430" y="764.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="350">Files you add later start hidden too.</text>
+<polyline points="244,640 404,600" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#tip)"/>
+<polyline points="244,685 404,732" fill="none" stroke="#495057" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#tip)"/>
+<text x="318.0" y="602.0" font-size="16" fill="#495057" text-anchor="middle" data-max="120">can use</text>
+<text x="318.0" y="742.0" font-size="16" fill="#495057" text-anchor="middle" data-max="120">names only</text>
+<rect x="880" y="470" width="360" height="130" rx="14" fill="#e9ecef" stroke="#495057" stroke-width="2"/>
+<text x="900" y="506.0" font-size="20" fill="#1e1e1e" text-anchor="start" data-max="330" font-weight="700">Websites you allowed</text>
+<text x="900" y="537.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="330">Plus the AI service it runs on:</text>
+<text x="900" y="560.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="330">what it reads can be sent there.</text>
+<rect x="880" y="650" width="360" height="130" rx="14" fill="#ffc9c9" stroke="#e03131" stroke-width="2"/>
+<text x="900" y="686.0" font-size="20" fill="#1e1e1e" text-anchor="start" data-max="330" font-weight="700">Everything else: blocked</text>
+<text x="900" y="717.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="330">All other websites, and the rest</text>
+<text x="900" y="740.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="330">of your computer.</text>
+<polyline points="824,535 874,535" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#tip)"/>
+<polyline points="824,715 870,715" fill="none" stroke="#e03131" stroke-width="2" stroke-dasharray="8 6" marker-end="url(#bar)"/>
+<rect x="40" y="860" width="780" height="140" rx="14" fill="#ffec99" stroke="#f08c00" stroke-width="2"/>
+<circle cx="80" cy="900" r="20" fill="#f08c00"/>
+<text x="80.0" y="907.0" font-size="20" fill="#ffffff" text-anchor="middle" data-max="40" font-weight="700">5</text>
+<text x="112" y="907.0" font-size="22" fill="#1e1e1e" text-anchor="start" data-max="698" font-weight="700">Afterwards, you check its work</text>
+<text x="64" y="957.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="740">coopedup warns you about files the agent left that could run by themselves on your</text>
+<text x="64" y="980.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="740">computer. Look through its other changes before you run them.</text>
+<polyline points="430,814 430,854" fill="none" stroke="#1e1e1e" stroke-width="2" marker-end="url(#tip)"/>
+<rect x="880" y="860" width="360" height="140" rx="14" fill="#b2f2bb" stroke="#2f9e44" stroke-width="2"/>
+<text x="900" y="896.0" font-size="20" fill="#1e1e1e" text-anchor="start" data-max="330" font-weight="700">Want proof?</text>
+<text x="900" y="927.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="335">Run coopedup verify: it hides fake</text>
+<text x="900" y="950.0" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="335">secrets, then searches the box to</text>
+<text x="900" y="972.9" font-size="17" fill="#1e1e1e" text-anchor="start" data-max="335">check that the agent can&#x27;t find them.</text>
 </svg>

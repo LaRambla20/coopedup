@@ -8,18 +8,24 @@ The full design is in [PLAN-coopedup.md](PLAN-coopedup.md).
 
 ## How it works
 
-You **choose** what the agent may use: which folders, which websites, which
-secrets. coopedup **saves** your choices, **builds** a box from them, and
-refuses to start if anything looks wrong. The box **locks** itself before the
-agent starts. Then the agent **works** inside: it sees only the folders you
-allowed (hidden ones look empty), reaches only the websites you allowed, and
-has no admin rights. **Afterwards**, coopedup warns you about anything the
-agent left that could run on your computer later. To check it all for
-yourself, `coopedup verify` hides fake secrets and searches the box for them.
+1. **You choose** in a page in your browser: which files, websites and secrets
+   the agent may use. Nothing starts until you have saved there once.
+2. **coopedup builds the box** from your choices, and refuses to start if
+   anything looks wrong.
+3. **The box locks itself** before the agent starts.
+4. **The agent works inside**: it can use the files you allowed (of hidden ones
+   it sees the names, not the contents) and reach the websites you allowed, and
+   it has no admin rights. Files you add later start hidden. You can watch it
+   live.
+5. **Afterwards, you check its work**: coopedup warns you about files the agent
+   left that could run by themselves on your computer.
 
-![How coopedup builds and runs the box](docs/images/architecture.png)
+To check the box yourself, `coopedup verify` hides fake secrets and searches
+the box for them.
 
-<sub>Colours: blue = you, orange = your files, green = coopedup, purple = inside the box, red = blocked, yellow = warnings.</sub>
+![How coopedup works, in five steps: you choose, coopedup builds the box, the box locks itself, the agent works inside, and afterwards you check its work](docs/images/architecture.png)
+
+<sub>Colours: blue = you, green = coopedup, purple = the box, orange = your files, grey = allowed websites, red = blocked, yellow = check afterwards.</sub>
 
 <sub>Edit the diagram: open [docs/images/architecture.excalidraw](docs/images/architecture.excalidraw) at excalidraw.com.</sub>
 
