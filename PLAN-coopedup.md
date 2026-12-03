@@ -6,8 +6,6 @@ A visual sandbox builder for coding agents.
 > new project. Read it all before writing code. Work **one phase at a time**,
 > in order. At the end of each phase, run that phase's tests, show the user
 > what changed, and wait for their OK before starting the next phase.
-> The user prefers simple, step-by-step explanations. Their keyboard swaps Y
-> and Z, so give them commands to copy-paste, never to retype.
 >
 > The name is **`coopedup`**, with the tagline "keep your agent in a cage"
 > (chosen by the user on 2026-11-25). Use it for the command, the
@@ -714,8 +712,8 @@ Each phase ends with passing tests and a short demo for the user.
 - From scratch stays the default.
 
 ### Phase 8: Trusted containers
-- A third icon type outside the box for containers like the user's
-  `trial-...` ones, which hold the real data, model weights and GPU.
+- A third icon type outside the box for containers the user
+  already runs, which hold the real data.
 - The MVP of this phase is **display and guidance only**: the GUI lists them
   and explains "tasks that need the real data run there, by you, in a
   separate terminal". It never connects the sandbox to them automatically.
@@ -914,8 +912,8 @@ the host through `host-gateway`, and an LLM that grants or revokes access
 
 ## 7. Working notes for the Claude Code instance
 
-- **Build the tool itself in a normal (non-confidential) repo.** It contains
-  no secret data, so it doesn't need the user's strict sandbox.
+- **Build the tool itself in a normal repo.** It contains no secret data, so
+  it doesn't need a strict sandbox.
   - `uv` needs network access to `pypi.org` and `files.pythonhosted.org`.
     If you run inside a firewall, ask the user to allow them.
   - Integration tests need Docker. **You must not get access to the Docker

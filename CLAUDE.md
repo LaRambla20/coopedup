@@ -168,9 +168,3 @@ page only carry decisions out or display them.
 - After any change: show the user the result. Commit and push only when they
   ask; they work directly on `main`.
 - Mark deliberate shortcuts with a `ponytail:` comment naming the limit.
-
-## Working with the user
-
-- They prefer simple, step-by-step explanations (as to a student).
-- Their keyboard swaps Y and Z: give commands to copy-paste, and don't make
-  them type y/n (the CLI asks them to type `write` instead).
