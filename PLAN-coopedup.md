@@ -588,7 +588,7 @@ Each phase ends with passing tests and a short demo for the user.
 - A small `Makefile` as the single entry point: `make test` (standard
   `unittest`), `make lint` (`ruff check`, `ruff format --check`,
   `mypy --strict`, `shellcheck` on all shell templates),
-  `make test-integration`.
+  `make test-integration`, `make test-browser`.
 - Templates and web assets as package data, loaded with
   `importlib.resources`.
 - A `--version` command (`argparse` from the standard library).

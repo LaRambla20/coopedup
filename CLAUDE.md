@@ -25,12 +25,13 @@ uv sync                     # dev environment (Python 3.12+, uv)
 make test                   # unit tests (stdlib unittest)
 make lint                   # ruff check + ruff format --check + mypy --strict + shellcheck
 make golden                 # rewrite tests/golden/ after an intended generator change; review the diff
-make test-browser           # the page in the user's Chromium (a snap); ask before starting it
+make test-browser           # the page in the user's Chromium; see below
 make test-integration       # starts real Docker boxes; see below
 uv run python -m unittest tests.test_patterns.PlanTest.test_reference_case_in_open_mode   # one test
 uv run coopedup <command> --project <dir>    # try the CLI on a project
 XDG_STATE_HOME=<scratch dir> uv run coopedup gui --no-browser --project <dir>   # keep test sessions out of ~/.local/state
 node --check src/coopedup/web/app.js   # make lint doesn't cover the page's JS
+COOPEDUP_BROWSER=1 uv run python -m unittest tests.browser.test_page.BrowserTest.test_wildcard_rule   # one browser test
 ```
 
 **Never use Docker yourself** (no Docker socket for the agent building this).
@@ -40,6 +41,9 @@ Ask the user to run `make test-integration` in their own terminal and paste
 the output. Those tests are skipped unless `COOPEDUP_INTEGRATION=1`. The
 output is long; ask for the filtered version:
 `make test-integration 2>&1 | grep -E "ERROR|FAIL|rror:|entrypoint|live-view|^Ran|^OK" | head -40`
+
+After a change to the page, run `make test-browser`. Ask before starting the
+user's Chromium (a snap). It runs with its sandbox on; don't install another.
 
 `tests/fixtures.py` builds the reference case (a `data` link to outside the
 project, `trials/*/third_party/msgs`, `results/`, `.env`); most tests use it.
@@ -83,7 +87,10 @@ page only carry decisions out or display them.
 - `runner.py`: `prepare()` runs every fail-closed check (stale generated
   files, missing secrets, unsafe paths), builds the image (tag = hash of the
   generated files, build context `.coopedup/generated/` only) and returns
-  the `docker run` arguments. `run()` wraps the run with the tripwire. The
+  the `docker run` arguments. `run()` wraps the run with the tripwire, whose
+  list and diff go to the terminal and, with `GuiServer.publish()`, to open
+  pages (`/api/report`; in memory only, sent before the server stops). Text
+  and file names from the agent go through `tripwire.printable()` first. The
   mount plan reaches the box as a read-only `mounts.tsv`, which
   `verify-masks.sh` checks at every start.
 - In the box, `entrypoint.sh` runs as root (firewall, mask check, then the
@@ -131,7 +138,8 @@ page only carry decisions out or display them.
   `functools.cache`) and time changes on a generated 100,000-file tree.
 - `web/app.js`: `render()` rebuilds the screen; `remember`/`restore` put
   back focus, scroll and typed text, matched by `data-key`. Give new
-  focusable elements a stable `data-key`. Only the answer to the latest
+  focusable elements a stable `data-key`: the browser tests find elements by
+  it, and by button names and headings. Only the answer to the latest
   `/api/preview` counts (`asked`). The picture is drawn as wide as its card
   (`fitPicture`), so don't assume 640: check it at several window widths.
 - The README diagram is three files (`docs/images/architecture.excalidraw`,
@@ -140,7 +148,8 @@ page only carry decisions out or display them.
 - `doctor.collect()` runs `docker info`, and `gui.state` calls it. Time `scan`
   and `preview` instead. To check the page in a browser, stub `gui.collect`,
   set `XDG_STATE_HOME` to the scratchpad, and keep the browser's sandbox on
-  (never `--no-sandbox`).
+  (never `--no-sandbox`). Tests of the page must use `PageCase` (it stubs
+  `gui.collect`).
 - Docker tests must remove the containers and volumes they make. Name the
   login volume with `runner.login_volume()`, never by hand: a wrong name
   fails silently and volumes pile up.

@@ -10,7 +10,6 @@ import os
 import shutil
 import unittest
 from typing import TYPE_CHECKING, Any
-from unittest import mock
 
 from coopedup import known
 from coopedup.config import Config
@@ -45,10 +44,6 @@ class BrowserTest(PageCase):
         cls.addClassCleanup(cls.browser.close)
 
     def setUp(self) -> None:
-        for name in ("collect", "evaluate"):  # the real ones ask Docker
-            patch = mock.patch(f"coopedup.gui.{name}", return_value=[])
-            patch.start()
-            self.addCleanup(patch.stop)
         super().setUp()
         self.page = self.browser.new_page()
         self.problems: list[str] = []

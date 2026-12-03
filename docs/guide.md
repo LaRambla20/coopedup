@@ -76,14 +76,15 @@ coopedup verify
 ```
 
 **5. Start the agent.** The first time, Claude Code asks you to log in. The
-login is kept for this project only.
+login is kept for this project only. The live view opens in your browser.
 
 ```
 coopedup run
 ```
 
-**6. Review the work.** When the agent stops, read any red lines: they list
-files that could run something on your computer later. Review the agent's
+**6. Review the work.** When the agent stops, read any red lines in the
+terminal, or the red card on the page: they list files that could run something
+on your computer later. Review the agent's
 changes (`git diff`) before you run its code outside the box.
 
 **7. Optional: share the box.** Commit `.coopedup/`, `.claude/settings.json`
@@ -217,8 +218,8 @@ A change to the rules applies from the **next** start.
 ### The live view
 
 `coopedup run` opens a page in your browser (without a desktop, it only prints
-the link: "watch the agent live at …"). It shows the files
-the agent touches, the tools it uses and the websites it looks up.
+the link: "watch the agent live at …"). It shows the files the agent touches,
+the tools it uses and the websites it looks up.
 
 - Tiles flash green when something is used, dashed red when the agent hits a
   wall. Click a tile to see only its events.

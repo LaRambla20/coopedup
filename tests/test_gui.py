@@ -24,6 +24,10 @@ class PageCase(unittest.TestCase):
     """A page server on the reference project, and helpers to call it."""
 
     def setUp(self) -> None:
+        for name in ("collect", "evaluate"):  # the real ones ask Docker
+            patch = mock.patch(f"coopedup.gui.{name}", return_value=[])
+            patch.start()
+            self.addCleanup(patch.stop)
         self.tmp = tempfile.TemporaryDirectory()
         # Sessions live in the state folder: keep them in the temp folder too
         env = mock.patch.dict(os.environ, {"XDG_STATE_HOME": f"{self.tmp.name}/state"})

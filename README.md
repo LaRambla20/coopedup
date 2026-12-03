@@ -165,7 +165,7 @@ change to every file before anything is written.
   unless you choose read & write for that exact file (so the agent can run
   `/init`, say). Then coopedup prints what the agent changed in them after
   every run.
-- A page left open shows both when the run ends.
+- The live page shows both too, when the run ends (if you leave it open).
 - `coopedup verify`: proves the box hides what it should, with a ✅/❌ per
   check (⏭️ = skipped). Asks before writing its test files, and always removes
   them.
