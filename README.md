@@ -203,4 +203,5 @@ Run these in the coopedup folder (the one you cloned).
    | `make test` | runs the unit tests; they don't start any box |
    | `make lint` | checks the code's style and types, and the shell scripts |
    | `make golden` | rewrites the expected output in `tests/golden/`, after you change what coopedup generates on purpose; review the diff |
+   | `make test-browser` | tests the page in your own Chromium, without a window |
    | `make test-integration` | starts real boxes and tests them (needs Docker, takes longer) |

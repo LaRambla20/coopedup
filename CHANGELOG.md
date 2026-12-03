@@ -1,5 +1,11 @@
 # Changelog
 
+## After Phase 5b: browser tests
+
+- `make test-browser`: four tests of the page in your own Chromium (open a
+  hole, a wildcard rule, a new item, what the agent left). Skipped in
+  `make test`. New development-only dependency: `playwright`.
+
 ## After Phase 5b: what the agent left, on the page
 
 - When a run ends, the page shows what the terminal prints: files that could

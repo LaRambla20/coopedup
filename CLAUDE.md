@@ -25,6 +25,7 @@ uv sync                     # dev environment (Python 3.12+, uv)
 make test                   # unit tests (stdlib unittest)
 make lint                   # ruff check + ruff format --check + mypy --strict + shellcheck
 make golden                 # rewrite tests/golden/ after an intended generator change; review the diff
+make test-browser           # the page in the user's Chromium (a snap); ask before starting it
 make test-integration       # starts real Docker boxes; see below
 uv run python -m unittest tests.test_patterns.PlanTest.test_reference_case_in_open_mode   # one test
 uv run coopedup <command> --project <dir>    # try the CLI on a project

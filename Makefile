@@ -1,4 +1,4 @@
-.PHONY: test test-integration golden lint build
+.PHONY: test test-integration test-browser golden lint build
 
 test:
 	uv run python -m unittest discover -s tests -t . -v
@@ -6,6 +6,10 @@ test:
 # Needs Docker: run it in your own terminal (takes a few minutes the first time)
 test-integration:
 	COOPEDUP_INTEGRATION=1 uv run python -m unittest discover -s tests/integration -t . -v
+
+# Starts your Chromium, without a window, on temporary projects (no Docker)
+test-browser:
+	COOPEDUP_BROWSER=1 uv run python -m unittest discover -s tests/browser -t . -v
 
 # Rewrite tests/golden/ from the current generator (then review the diff!)
 golden:
