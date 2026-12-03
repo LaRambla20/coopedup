@@ -10,8 +10,8 @@ the user chose. `PLAN-coopedup.md` is the design and the source of truth: read
 it before a phase, and especially **section 4 (safety rules 1–13)**, which the
 code must never break. Work one phase at a time (section 6); `CHANGELOG.md`
 says which phases are done. The MVP (Phases 0–5b) is done; next in the plan
-are Phase 6 (Codex) onwards. Ideas with no phase yet (speed limits, page
-findings, ideas from agentbox/agentcage) are listed at the end of section 6.
+are Phase 6 (Codex) onwards. Ideas with no phase yet (speed limits, ideas
+from agentbox/agentcage) are listed at the end of section 6.
 
 `reference/` (gitignored, local only) holds the user's verified
 `claude-devcontainer` template that the box files were ported from, the
@@ -61,8 +61,8 @@ page only carry decisions out or display them.
   sealed. It also holds the `PROTECTED` table (rule 12a: paths that could
   make something run on the host, never writable in the box; only
   `UNLOCKABLE` files can be, with a rule on that exact path). The same table
-  drives `tripwire.py`. `explain=`
-  lets the GUI show per-path state without re-implementing the logic.
+  drives `tripwire.py`. `explain=` lets the GUI show per-path state without
+  re-implementing the logic.
 - `known.py`: the list of paths the user has seen (state folder, JSON,
   names only), first made by saving on the page; without it nothing starts
   (`known.Unreviewed`). `runner.prepare()` hides items added since
@@ -117,9 +117,9 @@ page only carry decisions out or display them.
   `importlib` (`tests/test_live.py`). After any template change run
   `make golden` (`tests/golden/` is excluded from ruff). Template changes
   also change the image tag, so the next run rebuilds the image.
-- Stopping a background `coopedup gui`: `pkill -f 'coopedup gui'` matches
-  its own command line and kills the shell running it (exit 144). Run the
-  pkill as its own command, not chained with other work.
+- Stopping a background `coopedup gui`: use `pkill -f '[c]oopedup gui'`, as its
+  own command. Without the brackets it matches itself and kills the shell
+  running it (exit 144). It stops every one, so check the user has none open.
 - `web/`: the CSP (`default-src 'self'`) blocks inline scripts and style
   attributes; set styles from JS (`el.style`). A CSS `fill:` rule beats an
   SVG element's `fill` attribute, so don't put colours in CSS rules that
@@ -131,12 +131,15 @@ page only carry decisions out or display them.
 - `web/app.js`: `render()` rebuilds the screen; `remember`/`restore` put
   back focus, scroll and typed text, matched by `data-key`. Give new
   focusable elements a stable `data-key`. Only the answer to the latest
-  `/api/preview` counts (`asked`).
-- `doctor.collect()` runs `docker info`: don't call it (or `gui.state`)
-  from scripts; time `scan` and `preview` instead.
-- Checking the page in a browser: serve it with `doctor.collect` stubbed (it's
-  imported into `gui`: stub `gui.collect`) and `XDG_STATE_HOME` in the scratchpad. Keep the
-  browser's sandbox on (never `--no-sandbox`).
+  `/api/preview` counts (`asked`). The picture is drawn as wide as its card
+  (`fitPicture`), so don't assume 640: check it at several window widths.
+- The README diagram is three files (`docs/images/architecture.excalidraw`,
+  `.svg`, `.png`; the README shows the PNG). Change all three, and the
+  README's "How it works", together.
+- `doctor.collect()` runs `docker info`, and `gui.state` calls it. Time `scan`
+  and `preview` instead. To check the page in a browser, stub `gui.collect`,
+  set `XDG_STATE_HOME` to the scratchpad, and keep the browser's sandbox on
+  (never `--no-sandbox`).
 - Docker tests must remove the containers and volumes they make. Name the
   login volume with `runner.login_volume()`, never by hand: a wrong name
   fails silently and volumes pile up.
@@ -151,8 +154,9 @@ page only carry decisions out or display them.
 - `docs/guide.md` is the user guide. When a command, flag, config key, page
   screen, error message or known limit changes, update it in the same change.
 - After each phase: update `CHANGELOG.md` and the README's "What works now",
-  check `docs/guide.md`, show the user the result, and wait for their OK
-  before committing or starting the next phase.
+  check `docs/guide.md`, and wait for the user's OK before the next phase.
+- After any change: show the user the result. Commit and push only when they
+  ask; they work directly on `main`.
 - Mark deliberate shortcuts with a `ponytail:` comment naming the limit.
 
 ## Working with the user

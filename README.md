@@ -159,14 +159,15 @@ change to every file before anything is written.
   `coopedup exec -- <cmd>`: one command in the box.
 - Without a record of what you've seen (a project that was moved or cloned,
   or the record was lost), no box starts until you look at the page and save.
-- After every run, coopedup lists anything the agent changed that could run
-  on your computer later (git hooks, editor tasks, Claude files).
+- After every run, coopedup lists files the agent changed that could run by
+  themselves on your computer later (git hooks, editor tasks, Claude files).
 - `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md` are read only in the box,
   unless you choose read & write for that exact file (so the agent can run
   `/init`, say). Then coopedup prints what the agent changed in them after
   every run.
 - `coopedup verify`: proves the box hides what it should, with a ✅/❌ per
-  check. Asks before writing its test files, and always removes them.
+  check (⏭️ = skipped). Asks before writing its test files, and always removes
+  them.
 - `coopedup gui`: the setup page in your browser. Click files and folders
   to open holes, choose websites and secrets, review the diff, save.
 - Live view: `coopedup run` prints a link to a page that shows what the

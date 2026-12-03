@@ -853,18 +853,6 @@ where a click now takes about 1.2 s and opening the page 1.4 s.
 - **The tripwire walks the whole project twice per run** (`tripwire.py`).
   Limit it to the writable mounts.
 
-**Setup page.** Found in a design audit; the six worst problems are fixed.
-- Review: "Known limits" is in smaller text than the rest. Rule 11 asks for
-  plain sight: same size, maybe a warning colour.
-- Review: colour the diff (green added, red removed lines).
-- Picture: tile names are cut at 10 characters, and tiles alternate left
-  and right, so the alphabetical order zigzags. Fill the left column first,
-  and widen the tiles.
-- Live view: flashes differ only by red and green; add a second signal for
-  walls (a thicker or dashed stroke) for colour-blind users.
-- White text on the "Hidden" tile is about 3.7:1, below WCAG AA (4.5:1).
-  Darken the grey to about `#5f6775`.
-
 **From the reference projects.** Ideas in the two READMEs that no phase
 above covers yet, most relevant first. (Podman, caches, age-based rebuild,
 decoys, domain requests, grants, HAR, `ssh-init`, macOS and MCP are already
