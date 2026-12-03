@@ -113,7 +113,7 @@ The setup page (`coopedup gui`), on an example ML project.
 and folders: what it can use is inside, what it can't is in the grey "out of
 reach" panel below. Each look means one thing (read only, read & write,
 scratch, hidden, a link that leads nowhere), and the key below the picture
-explains them. 🔒 marks files that are never writable, so the agent can't
+explains them. A padlock marks files that are never writable, so the agent can't
 plant anything that runs on your computer later.
 
 ![The box, its files and the websites the agent may reach](docs/images/box-overview.jpg)

@@ -33,10 +33,10 @@ main { flex: 1; padding: 2.5rem 2rem 4rem; }
 
 /* Top bar */
 header {
-  display: flex; gap: 2rem; align-items: center; position: sticky; top: 0; z-index: 1;
+  display: flex; gap: 2rem; align-items: center; position: sticky; top: 0; z-index: 2;
   min-height: 64px; padding: 6px 2rem; background: var(--paper); border-bottom: 1px solid var(--line-soft);
 }
-html { scroll-padding-top: 80px; }
+html { scroll-padding: 80px 0; }
 #menu { display: none; }
 .brand b, .footer-brand b { font-size: 1.3rem; font-weight: 600; letter-spacing: -.04em; color: var(--ink); margin-right: .6rem; }
 .brand span { color: var(--muted); font-size: 14px; }
@@ -50,6 +50,8 @@ html { scroll-padding-top: 80px; }
 .pill-group { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 6px; background: var(--soft); border: 1px solid var(--line-soft); border-radius: 9999px; }
 .pill-group button { border: none; background: transparent; color: var(--muted); font-weight: 500; height: 36px; padding: 0 14px; border-radius: 9999px; }
 .pill-group button.current { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 1px 4px rgba(0, 0, 0, .06); }
+.pill-group button.apart { margin-left: 13px; position: relative; } /* a line before Live: it is no step */
+.pill-group button.apart::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; border-left: 1px solid var(--line); }
 .pill-group button:active:not(:disabled) { background: var(--paper); }
 
 #banner { margin: 1rem 2rem 0; padding: .8rem 1.1rem; border-radius: 8px; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
@@ -105,6 +107,9 @@ input[type=checkbox] { accent-color: var(--ink); width: 1rem; height: 1rem; flex
 .stack > * + * { margin-top: 1.5rem; }
 .narrow { max-width: 1100px; margin: 0 auto; }
 .pill { display: inline-flex; align-items: center; gap: .3rem; font: 500 13px/1.4 var(--sans); padding: 4px 12px; border-radius: 9999px; background: var(--card); color: var(--ink); }
+.icon { vertical-align: -2px; flex: none; }
+.icon-allowed { color: #047857; }
+.icon-blocked { color: #b91c1c; }
 .pill.on-dark { background: var(--dark-up); color: #fff; }
 .pill.live { background: #ecfdf5; color: #065f46; }
 
@@ -139,7 +144,7 @@ input[type=checkbox] { accent-color: var(--ink); width: 1rem; height: 1rem; flex
 .node .twist { width: 1rem; text-align: center; color: var(--muted); flex: none; }
 .node .name { overflow: hidden; text-overflow: ellipsis; }
 /* 13px like every badge, but slimmer: deep rows need the room */
-.badge { font: 500 13px/1.4 var(--sans); padding: 2px 8px; border-radius: 9999px; flex: none; }
+.badge { font: 500 13px/1.4 var(--sans); padding: 2px 8px; display: inline-flex; gap: 3px; align-items: center; border-radius: 9999px; flex: none; }
 .badge.warn { background: #fef3c7; color: #92400e; }
 .badge.lock { background: var(--line-soft); color: var(--body); }
 .badge.link { background: #eff6ff; color: #1e40af; }
@@ -153,6 +158,7 @@ input[type=checkbox] { accent-color: var(--ink); width: 1rem; height: 1rem; flex
 button.link { background: none; border: 0; padding: 0; color: var(--ink); text-align: left; cursor: pointer; }
 button.link:hover code { text-decoration: underline; }
 .explain.warn { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+.card.soft.hint { padding: 1rem 1.5rem; }
 .hint p { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .explain.new { background: #fffbeb; border: 1px solid #fde68a; }
 .badge.changes { background: #fef3c7; color: #92400e; cursor: help; }
@@ -160,13 +166,13 @@ button.link:hover code { text-decoration: underline; }
 .st-hidden { background: #d1d5db; border-color: #6b7280; }
 .st-out { background: #fff; border-color: #d1d5db; }
 .st-read-only { background: #eff6ff; border-color: #3b82f6; }
-.st-read-write { background: #ecfdf5; border-color: #10b981; }
-.st-scratch { background: #fffbeb; border: 2px dashed #f59e0b; }
+.st-read-write { background: #fff7ed; border-color: #ea580c; }
+.st-scratch { background: #ecfeff; border: 2px dashed #0891b2; }
 
 /* The picture: an app window on a white card, like the rest of the product */
-.picture svg { width: 100%; height: auto; display: block; }
-.picture svg { fill: var(--ink); }
-.busy .picture svg, .busy .node .chip { opacity: .45; transition: opacity .15s; }
+.picture > svg { width: 100%; height: auto; display: block; }
+.picture > svg { fill: var(--ink); }
+.busy .picture > svg, .busy .node .chip { opacity: .45; transition: opacity .15s; }
 .busy .picture { cursor: progress; }
 .picture text { font: 12px var(--sans); }
 .picture .label-muted { fill: var(--muted); }
@@ -190,6 +196,9 @@ button.link:hover code { text-decoration: underline; }
 .warnings li { color: #92400e; }
 ul.plain { padding-left: 1.1rem; margin: .3rem 0; }
 ul.plain li + li { margin-top: .3rem; }
+
+/* Always in reach, however long the screen is */
+.actions { position: sticky; bottom: 0; z-index: 1; padding: 12px 0; background: var(--paper); border-top: 1px solid var(--line); }
 
 /* Websites and secrets */
 .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
@@ -253,6 +262,8 @@ footer p { margin: .2rem 0; max-width: 46rem; }
     display: flex; flex-direction: column; gap: 4px; position: fixed; inset: 64px 0 0; padding: 16px;
     overflow: auto; background: var(--paper); border: none; border-radius: 0;
   }
+  .menu-open #steps button.apart { margin: 8px 0 0; }
+  .menu-open #steps button.apart::before { left: 0; right: 0; top: -6px; bottom: auto; border-left: 0; border-top: 1px solid var(--line); }
   .menu-open #steps button { height: 48px; flex: none; text-align: left; padding: 0 16px; border-radius: 8px; font-size: 16px; }
   .menu-open #steps button.current { background: var(--line-soft); box-shadow: none; }
 }
@@ -262,5 +273,7 @@ footer p { margin: .2rem 0; max-width: 46rem; }
   h1, .hero h1 { font-size: 32px; }
   .card, .card.soft, .mode { padding: 1rem; }
   .key .example { display: none; }
+  .actions { flex-wrap: nowrap; }
+  .actions button { padding: 0 12px; flex: 0 1 auto; }
   button { white-space: normal; }
 }

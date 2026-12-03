@@ -182,13 +182,17 @@ token. It reads names and sizes, never your files' contents.
 2. **Your box.** Click a file or folder, then a state. "Same rule for every
    one like this" turns it into a pattern and shows how many paths it matches.
    Below are Websites (with ready-made groups for Python packages, npm and
-   GitHub) and Secrets. The key under the
-   picture explains every look and badge: ◆ something inside is handled
-   differently, ↗ a link, **New** added since the last run, ⚠ looks sensitive.
+   GitHub) and Secrets. The key under the picture (open until you first save)
+   explains every look and badge: ◆ something inside is handled differently,
+   an arrow for a link, a padlock for a locked file, **New** added since the
+   last run, a warning triangle for what looks sensitive. Blue is read only,
+   orange read & write, dashed teal scratch, grey hidden.
 3. **Review & save.** The box in plain words, the known limits, and the change
    to each file. Save writes them.
 4. **Next steps.** The commands to copy.
-5. **Live.** Watch the running agent, or replay a past session.
+
+The **Live** tab, next to the steps, shows the running agent or replays a past
+session.
 
 If the config can't be read, the page says why and starts from a fresh, safe
 setup. Saving replaces the old file, and you see the change first.

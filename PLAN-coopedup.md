@@ -848,30 +848,16 @@ where a click now takes about 1.2 s and opening the page 1.4 s.
   Limit it to the writable mounts.
 
 **Setup page.** Found in a design audit; the six worst problems are fixed.
-- "Your box": the key is open and long, so Websites, Secrets and "Review &
-  save" sit below the screen while the right column is mostly empty. Close
-  the key after the first save, or show Websites and Secrets in the right
-  column while nothing is selected.
 - Review: "Known limits" is in smaller text than the rest. Rule 11 asks for
   plain sight: same size, maybe a warning colour.
 - Review: colour the diff (green added, red removed lines).
 - Picture: tile names are cut at 10 characters, and tiles alternate left
   and right, so the alphabetical order zigzags. Fill the left column first,
   and widen the tiles.
-- Colour meanings: the accent blue is almost the read-only blue, so a
-  selected row looks read-only. Keep state colours for states only. Green
-  means read & write (the riskiest state), allowed websites and "used" in
-  the live view: decide whether read & write should look less like "safe".
 - Live view: flashes differ only by red and green; add a second signal for
   walls (a thicker or dashed stroke) for colour-blind users.
 - White text on the "Hidden" tile is about 3.7:1, below WCAG AA (4.5:1).
   Darken the grey to about `#5f6775`.
-- Emoji icons (🔒 ⚠ 🔑 ☁ 🔌 📁) look different on every system and clash with
-  the drawn icons; draw them in the picture's style.
-- Phone width: the picture's text shrinks to about 7 px. Stack the picture
-  under about 600 px.
-- Words: "use" → "Use this rule"; "10 website(s)" → a real plural; "5. Live"
-  is not a step in the sequence, so show it as a separate tab.
 
 **From the reference projects.** Ideas in the two READMEs that no phase
 above covers yet, most relevant first. (Podman, caches, age-based rebuild,

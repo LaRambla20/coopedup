@@ -20,6 +20,7 @@ const UNLOCKABLE = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"]; // patterns.UN
 const S = {
   step: 0, data: null, config: null, preview: null, error: null,
   selected: null, open: new Set(), counts: {}, saved: null, savedConfig: null, notice: null,
+  keyOpen: null, // the picture's key: open until the first save, then as left
   visible: new Set(), // new items the person made visible, until saved
   live: { id: null, events: [], ended: false, source: null, flash: {}, onlyWalls: false, tile: null },
 };
@@ -65,6 +66,24 @@ async function api(path, body) {
   try { data = JSON.parse(text); } catch { /* not JSON: a refusal message */ }
   if (!response.ok && !(data && data.error)) throw new Error(text);
   return data;
+}
+
+const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+// Icons drawn in the picture's style, 14 by 14: emoji look different on every
+// system. With a label they are read out, without one they are decoration.
+const ICONS = {
+  lock: "M3 6.5 h8 v6 h-8 z M4.8 6.5 v-2 a2.2 2.2 0 0 1 4.4 0 v2",
+  warn: "M7 1.5 L13 12.5 H1 Z M7 5.5 v3.2 M7 10.6 v.2",
+  link: "M4 10 L10.5 3.5 M5.5 3.5 h5 v5",
+  allowed: "M1.5 7 a5.5 5.5 0 1 0 11 0 a5.5 5.5 0 1 0 -11 0 M4.5 7.2 l1.8 1.8 l3.2 -3.8",
+  blocked: "M1.5 7 a5.5 5.5 0 1 0 11 0 a5.5 5.5 0 1 0 -11 0 M3.2 3.2 l7.6 7.6",
+};
+function icon(name, label) {
+  return s("svg", {
+    class: `icon icon-${name}`, viewBox: "0 0 14 14", width: 14, height: 14,
+    role: label ? "img" : null, "aria-label": label, "aria-hidden": label ? null : "true",
+  }, s("path", { d: ICONS[name], fill: "none", stroke: "currentColor", "stroke-width": 1.4, "stroke-linecap": "round", "stroke-linejoin": "round" }));
 }
 
 const plain = (text) => text.replaceAll("**", "");
@@ -172,10 +191,10 @@ function stateOf(path) {
 function render() {
   const steps = document.getElementById("steps");
   steps.replaceChildren(...STEPS.map((name, i) => h("button", {
-    class: i === S.step ? "current" : null,
+    class: `${i === S.step ? "current" : ""} ${i === 4 ? "apart" : ""}`, // Live is no step: set apart
     disabled: !S.data || (i === 3 && !S.saved) || (i === 4 && !S.data.sessions.length && !S.data.live),
     onclick: () => { S.step = i; setMenu(false); render(); },
-  }, `${i + 1}. ${name}`)));
+  }, i === 4 ? name : `${i + 1}. ${name}`)));
   if (S.data) { // only the folder name: screenshots shouldn't show your home path
     const project = document.getElementById("project");
     project.textContent = baseName(S.data.project);
@@ -332,7 +351,7 @@ function mainScreen() {
         h("div", { class: "card picture" }, picture(), legend()),
         h("div", { class: "panels" }, cloudPanel(), keysPanel())),
       h("div", { class: "card" }, details())),
-    h("div", { class: "row" },
+    h("div", { class: "row actions" },
       startButton(),
       h("button", { class: S.data.canStart ? null : "primary", disabled: !!S.error, onclick: () => { S.step = 2; render(); } }, "Review & save")));
 }
@@ -434,10 +453,10 @@ function treeRow(entry, depth, hasKids) {
     } }, hasKids ? (open ? "▾" : "▸") : ""),
     h("span", { class: `chip st-${look}`, title: LOOK[look].name }),
     h("span", { class: "name" }, baseName(entry.path) + (entry.kind === "dir" ? "/" : "")),
-    entry.kind === "symlink" ? h("span", { class: "badge link", title: `points to ${entry.link_target}` }, "↗ link") : null,
-    protectedWhy ? h("span", { class: "badge lock", title: protectedWhy }, "🔒") : null,
+    entry.kind === "symlink" ? h("span", { class: "badge link", title: `points to ${entry.link_target}` }, icon("link"), "link") : null,
+    protectedWhy ? h("span", { class: "badge lock", title: protectedWhy }, icon("lock", "Protected")) : null,
     isNew(entry.path) ? h("span", { class: "badge new", title: "Added since the last run: hidden until you decide" }, "New") : null,
-    entry.warnings.length ? h("span", { class: "badge warn", title: entry.warnings.join("\n") }, "⚠") : null,
+    entry.warnings.length ? h("span", { class: "badge warn", title: entry.warnings.join("\n") }, icon("warn", "Warning")) : null,
     changesBadge(entry, depth));
 }
 
@@ -453,12 +472,13 @@ function indent(depth) {
   return el;
 }
 
-// State -> [cell fill, bar colour]; the same values as the .st-* chips in
+// Read & write is the riskiest state, so it has the caution colour; green is
+// only for allowed, used and OK. State -> [cell fill, bar colour]; the same values as the .st-* chips in
 // style.css. Hidden is drawn with "out" below the box: both are out of the
 // agent's reach; the grey wall tells them apart.
 const STATE_COLORS = {
-  "read-only": ["#eff6ff", "#3b82f6"], "read-write": ["#ecfdf5", "#10b981"],
-  "scratch": ["#fffbeb", "#f59e0b"], "hidden": ["#d1d5db", "#6b7280"], "out": ["#ffffff", "#d1d5db"],
+  "read-only": ["#eff6ff", "#3b82f6"], "read-write": ["#fff7ed", "#ea580c"],
+  "scratch": ["#ecfeff", "#0891b2"], "hidden": ["#d1d5db", "#6b7280"], "out": ["#ffffff", "#d1d5db"],
 };
 const NARROW = matchMedia("(max-width: 600px)"); // also in style.css
 const AVATAR = "#8b5cf6";
@@ -503,7 +523,7 @@ function picture() {
     globe(net.x + 22, net.y + 20),
     s("text", { x: net.x + 40, y: net.y + 25, class: "label-strong" }, "Internet"),
     s("text", { x: narrow ? box.x + box.w / 2 + 38 : net.x + net.w + 12, y: narrow ? 80 : net.y + 25, class: "label-muted" },
-      `${domains.length} website${domains.length === 1 ? "" : "s"} allowed`));
+      `${count(domains.length, "website")} allowed`));
   if (S.config.network.serverSideTools) {
     items.push(s("path", {
       d: `M${box.x + (narrow ? 20 : 40)} ${box.y} V${net.y + net.h / 2} H${net.x}`,
@@ -539,7 +559,7 @@ function picture() {
   items.push(
     s("line", { x1: box.x, y1: box.y + box.h - 34, x2: box.x + box.w, y2: box.y + box.h - 34, stroke: "#f3f4f6" }),
     s("text", { x: box.x + pad, y: box.y + box.h - 13, class: "label-muted" },
-      !keys.length ? "No secrets passed in" : fits ? names : `${keys.length} secret${keys.length === 1 ? "" : "s"} passed in`));
+      !keys.length ? "No secrets passed in" : fits ? names : `${count(keys.length, "secret")} passed in`));
 
   // Out of reach: hidden, and not in the box
   items.push(
@@ -564,7 +584,7 @@ function picture() {
 function tile(entry, x, y, cell) {
   const { look } = stateOf(entry.path);
   const [fill, bar] = STATE_COLORS[look];
-  const name = baseName(entry.path) + (entry.kind === "symlink" ? " ↗" : "");
+  const name = baseName(entry.path);
   const label = `${entry.path}: ${LOOK[look].name}${isNew(entry.path) ? " (new since the last run)" : ""}`;
   const room = Math.floor((cell.w - 44 - (changesInside().has(entry.path) ? 32 : 0)) / 6.6);
   const pick = () => {
@@ -610,9 +630,9 @@ function globe(cx, cy) {
     s("path", { d: `M${cx - 8} ${cy} h16`, ...line }));
 }
 
-// A small folder or file drawing, 13 by 12
+// A small folder, file or link drawing, 13 by 12
 function tileIcon(entry, x, y, color) {
-  const d = entry.kind === "dir"
+  const d = entry.kind === "symlink" ? `M${x + 2} ${y + 10} l8.5 -8.5 M${x + 4} ${y + 1.5} h6.5 v6.5` : entry.kind === "dir"
     ? `M${x} ${y + 1} h5 l2 2 h6 v9 h-13 z`
     : `M${x + 1} ${y} h7 l4 4 v8 h-11 z M${x + 8} ${y} v4 h4`;
   return s("path", { d, fill: "none", stroke: color, "stroke-width": 1.4, "stroke-linejoin": "round" });
@@ -634,15 +654,18 @@ const KEY = [
   ["scratch", "An empty folder the agent can write in. Everything in it is lost when the box stops; your real folder is never touched.", "results/ scratch: its outputs vanish at stop"],
 ];
 const BADGES = [
-  ["🔒", "Protected", "Never writable, so nothing can be planted there that runs on your computer later.", ".git/hooks, .vscode/, .env"],
+  ["lock", "Protected", "Never writable, so nothing can be planted there that runs on your computer later.", ".git/hooks, .vscode/, .env"],
   ["◆", "Changed inside", "Something inside this folder is handled differently. Hover the badge for the list.", "trials ◆2"],
-  ["↗", "Link", "Points somewhere else. A link that leads outside the project leads nowhere in the box.", "data ↗"],
+  ["link", "Link", "Points somewhere else. A link that leads outside the project leads nowhere in the box.", "data, a link"],
   ["New", "New", "Added since the last run, outside the box: hidden until you decide.", "exports/ New"],
-  ["⚠", "Warning", "Looks sensitive: a secret, ignored by git, or very large. Consider hiding it.", ".env ⚠"],
+  ["warn", "Warning", "Looks sensitive: a secret, ignored by git, or very large. Consider hiding it.", ".env, a secret"],
 ];
 
 function legend() {
-  return h("details", { class: "key", open: true },
+  const open = () => S.keyOpen ?? !(S.data.configExists || S.saved);
+  return h("details", { class: "key", open: open(), ontoggle: (ev) => { // also fires when drawn open
+    if (ev.target.isConnected && ev.target.open !== open()) S.keyOpen = ev.target.open;
+  } },
     h("summary", {}, "Key: what each look means"),
     h("table", {},
       h("tbody", {},
@@ -652,7 +675,7 @@ function legend() {
           h("td", {}, meaning),
           h("td", { class: "example" }, example))),
         BADGES.map(([mark, name, meaning, example]) => h("tr", {},
-          h("td", { class: "mark" }, mark),
+          h("td", { class: "mark" }, ICONS[mark] ? icon(mark) : mark),
           h("th", { scope: "row" }, name),
           h("td", {}, meaning),
           h("td", { class: "example" }, example))))));
@@ -677,7 +700,7 @@ function cloudPanel() {
   input.addEventListener("keydown", (ev) => { if (ev.key === "Enter") add(); });
   return h("div", { class: "card" },
     h("h2", {}, "Websites"),
-    S.data.requiredDomains.map((d) => h("div", { class: "domain" }, h("code", {}, d), h("span", { class: "pill" }, "🔒 needed"))),
+    S.data.requiredDomains.map((d) => h("div", { class: "domain" }, h("code", {}, d), h("span", { class: "pill" }, icon("lock"), "needed"))),
     Object.entries(S.data.groups).map(([name, domains]) => {
       const on = domains.every((d) => net.allow.includes(d));
       return h("label", { class: "toggle" },
@@ -689,7 +712,7 @@ function cloudPanel() {
     }),
     singleSites(net.allow, S.data.groups).map((d) =>
       h("div", { class: "domain" }, h("code", {}, d),
-        h("button", { onclick: () => { net.allow = net.allow.filter((x) => x !== d); changed(); } }, "remove"))),
+        h("button", { onclick: () => { net.allow = net.allow.filter((x) => x !== d); changed(); } }, "Remove"))),
     h("div", { class: "row add" }, input, h("button", { onclick: add }, "Add")),
     h("p", { class: "muted small" }, "Every website you add is a place data could be sent to. Connections made straight to an IP address are blocked, but not shown in the live view."),
     h("label", { class: "toggle" },
@@ -711,7 +734,7 @@ function keysPanel() {
   return h("div", { class: "card" },
     h("h2", {}, "Secrets"),
     env.length ? env.map((n) => h("div", { class: "domain" }, h("code", {}, n),
-      h("button", { onclick: () => { S.config.secrets.env = env.filter((x) => x !== n); changed(); } }, "remove")))
+      h("button", { onclick: () => { S.config.secrets.env = env.filter((x) => x !== n); changed(); } }, "Remove")))
       : h("p", { class: "muted" }, "None. That's the safest choice."),
     h("div", { class: "row add" }, input, h("button", { onclick: add }, "Add")),
     h("p", { class: "muted small" }, "The agent can read every secret you pass in. Only the variable's name is saved; its value is taken from your environment when the box starts."),
@@ -735,15 +758,15 @@ function details() {
     h("h2", {}, h("code", {}, breakable(entry.path))),
     h("p", { class: "muted small" }, `${entry.kind}, ${size(entry.size)}`,
       entry.gitignored ? ", ignored by git" : ""),
-    entry.kind === "symlink" ? h("p", {}, "↗ A link to ", h("code", {}, entry.link_target),
+    entry.kind === "symlink" ? h("p", {}, icon("link"), " A link to ", h("code", {}, entry.link_target),
       entry.outside ? ", outside the project. In the box it leads nowhere unless you open it." : ".") : null,
-    entry.warnings.length ? h("ul", { class: "plain warnings" }, entry.warnings.map((w) => h("li", {}, `⚠ ${w}`))) : null,
+    entry.warnings.length ? h("ul", { class: "plain warnings" }, entry.warnings.map((w) => h("li", {}, icon("warn"), ` ${w}`))) : null,
     h("div", { class: "explain" },
       h("b", {}, `In the box: ${LOOK[look].name}. `), LOOK[look].words, " ",
       h("span", { class: "muted small" }, rule ? `Decided by the rule “${rule}”.` : `Decided by the ${S.config.mode} mode.`)),
     protectedWhy ? (UNLOCKABLE.includes(baseName(entry.path)) && !entry.path.startsWith(".claude/")
-      ? h("p", {}, `🔒 Protected: ${protectedWhy}. Read only in the box, unless you choose Read & write for this exact file.`)
-      : h("p", {}, `🔒 Protected: ${protectedWhy}. It is never writable in the box.`)) : null,
+      ? h("p", {}, icon("lock"), ` Protected: ${protectedWhy}. Read only in the box, unless you choose Read & write for this exact file.`)
+      : h("p", {}, icon("lock"), ` Protected: ${protectedWhy}. It is never writable in the box.`)) : null,
     protectedWhy && look === "read-write" ? h("div", { class: "explain warn" },
       "Unlocked: any agent you run in this folder outside the box will follow what the agent writes here. ",
       "After each run, coopedup shows you every change.") : null,
@@ -797,7 +820,7 @@ function wildcards(entry, own) {
       h("span", {}, h("code", {}, breakable(p)), " ", h("span", { class: "muted small" },
         p in S.counts ? `matches ${S.counts[p]} now` : "…")),
       h("button", { disabled: !own || ruleFor(p), onclick: () => setRule(p, own.access) },
-        ruleFor(p) ? "in use" : "use"))));
+        ruleFor(p) ? "In use" : "Use this rule"))));
 }
 
 // ---------- 3. review & save ----------
@@ -816,9 +839,9 @@ function review() {
           ? "Sealed: everything at the top of the project is hidden, except what is opened below."
           : "Open: the whole project is in the box, except what is hidden below."),
         h("li", {}, "The agent sees the names of hidden files and folders, never what's inside them."),
-        S.data.new.length - S.visible.size > 0 ? h("li", {}, `${S.data.new.length - S.visible.size} item(s) added since the last run stay hidden until you decide.`) : null,
+        S.data.new.length - S.visible.size > 0 ? h("li", {}, `${count(S.data.new.length - S.visible.size, "item")} added since the last run ${S.data.new.length - S.visible.size === 1 ? "stays" : "stay"} hidden until you decide.`) : null,
         c.paths.map((r) => h("li", {}, h("code", {}, r.pattern), `: ${plain(words[r.access])}.`)),
-        h("li", {}, `It can reach ${preview ? preview.domains.length : "?"} website(s), over HTTPS only.`),
+        h("li", {}, `It can reach ${preview ? count(preview.domains.length, "website") : "? websites"}, over HTTPS only.`),
         h("li", {}, c.network.serverSideTools ? "Web search and fetch are allowed (outside your firewall)." : "Web search and fetch are blocked."),
         h("li", {}, c.secrets.env.length ? `Secrets passed in: ${c.secrets.env.join(", ")}.` : "No secrets are passed in."),
         h("li", {}, "Git hooks and config, Claude and editor settings, .env and .envrc files are never writable in the box. CLAUDE.md and AGENTS.md only if you unlock them."))),
@@ -865,8 +888,8 @@ async function doSave() {
 function nextSteps() {
   const copy = (command) => h("div", { class: "copy" }, h("code", {}, command),
     h("button", { onclick: (ev) => {
-      navigator.clipboard.writeText(command).then(() => { ev.target.textContent = "copied"; });
-    } }, "copy"));
+      navigator.clipboard.writeText(command).then(() => { ev.target.textContent = "Copied"; });
+    } }, "Copy"));
   return h("div", { class: "stack narrow" },
     h("div", {}, h("h1", {}, "Saved"),
       h("p", { class: "lead" }, "These files are meant to be committed, so your teammates get the same box.")),
@@ -882,7 +905,7 @@ function nextSteps() {
         h("p", { class: "muted" }, "Then watch it in the Live tab of this page."),
         copy("coopedup run"))),
     h("div", { class: "card" },
-      h("h2", {}, S.saved && S.saved.length ? `Wrote ${S.saved.length} file${S.saved.length === 1 ? "" : "s"}` : "Everything was already up to date"),
+      h("h2", {}, S.saved && S.saved.length ? `Wrote ${count(S.saved.length, "file")}` : "Everything was already up to date"),
       S.saved && S.saved.length ? h("ul", { class: "plain small" }, S.saved.map((f) => h("li", {}, h("code", {}, f)))) : null));
 }
 
@@ -964,7 +987,7 @@ function liveScreen() {
       h("select", { "aria-label": "Session", onchange: (ev) => openSession(ev.target.value) },
         h("option", { value: "", disabled: true, selected: !live.id }, "Choose a session…"),
         sessions.map((x) => h("option", { value: x.id, selected: x.id === live.id },
-          `${x.id.replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}/, "$1-$2-$3 $4:$5")} · ${x.mode}${x.ended ? "" : " (running)"} · ${x.events} events`)))),
+          `${x.id.replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}/, "$1-$2-$3 $4:$5")} · ${x.mode}${x.ended ? "" : " (running)"} · ${count(x.events, "event")}`)))),
     h("p", { class: "lead" }, "This shows what the agent tried and what it got. It is for awareness: the box itself is what protects you. Connections made straight to an IP address, without a name, are blocked but not shown here."),
     liveBody());
 }
@@ -986,11 +1009,11 @@ function liveBody() {
     h("div", { class: "layout live" },
       h("div", { class: "card" },
         h("h2", {}, "Counts"),
-        h("p", { class: "big" }, String(live.events.length), h("span", { class: "muted small" }, " events")),
-        h("p", { class: `big ${walls.length ? "bad" : ""}` }, String(walls.length), h("span", { class: "muted small" }, " blocked attempts")),
+        h("p", { class: "big" }, String(live.events.length), h("span", { class: "muted small" }, ` event${live.events.length === 1 ? "" : "s"}`)),
+        h("p", { class: `big ${walls.length ? "bad" : ""}` }, String(walls.length), h("span", { class: "muted small" }, ` blocked attempt${walls.length === 1 ? "" : "s"}`)),
         h("h2", {}, "Websites it looked up"),
         names.size ? h("ul", { class: "plain small" }, [...names].map(([name, x]) => h("li", {},
-          `${x.allowed ? "✅" : "⛔"} `, h("code", {}, name), ` ×${x.n} `,
+          icon(x.allowed ? "allowed" : "blocked", x.allowed ? "allowed" : "blocked"), " ", h("code", {}, name), ` ×${x.n} `,
           x.allowed ? null : h("button", { onclick: () => allowWebsite(name) }, "Allow next time"))))
           : h("p", { class: "muted small" }, "None yet.")),
       h("div", { class: "card picture" },

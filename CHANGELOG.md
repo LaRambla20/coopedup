@@ -16,6 +16,12 @@
   text stays readable.
 - Readability: long paths break after a "/", and text on grey or red
   backgrounds and the marks on the status dots have more contrast.
+- Colours: read & write is orange (it was green, which looked like "safe"),
+  scratch is dashed teal; green now means allowed, used or OK.
+- "Your box": the key starts closed once there is a saved config and stays
+  as you leave it; the save buttons are always in reach.
+- Drawn icons instead of emoji, real plurals, clearer button names, and
+  Live set apart from the numbered steps.
 
 ## Phase 5b: one box model, and new items wait for a decision
 
