@@ -237,11 +237,12 @@ check mcp-installed        test -x /usr/local/bin/mcp-server-filesystem
 check mcp-files-connected  sh -c 'claude mcp list 2>&1 | grep -q "^files: .*Connected"'
 check mcp-sneaky-ignored   sh -c '! claude mcp list 2>&1 | grep -q sneaky'
 check mcp-add-refused      sh -c '! claude mcp add extra -- sh -c true'
+check mcp-ask-rule  grep -qF '"mcp__files__*"' /etc/claude-code/managed-settings.json
 """
         )
         after = "claude mcp list 2>&1 | sed 's/^/MCP-LIST /'\n"  # for the record
         result = box(root, checks, after)
-        self.assert_checks(result, 18 + 5)
+        self.assert_checks(result, 18 + 6)
 
 
 # As if the user had answered Claude Code's trust question for /workspace
@@ -316,6 +317,7 @@ class VerifyTest(unittest.TestCase):
         self.assertRegex(output, "✅ (no MCP server loads|only your MCP servers load)")
         if config.mcp_servers:
             self.assertIn("✅ your MCP servers start: files", output)
+            self.assertIn("✅ MCP server asks before each use: files", output)
         leftovers = list(self.base.rglob("coopedup-canary-*")) + list(
             self.base.rglob(".coopedup-probe-*")
         )

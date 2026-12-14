@@ -1,5 +1,17 @@
 # Changelog
 
+## After Phase 17a: MCP servers ask before each use
+
+- Each MCP server has an **Ask before each use** switch (`"ask"` in the
+  config), on by default and for configs saved before. It puts a locked rule
+  in the box so Claude Code asks you before every call to that server's
+  tools, even in auto mode, the default, where a checker would otherwise
+  decide. Turn it off for servers you trust.
+- `verify` checks that the rule is in the box for each server that asks.
+- Fix: in a box with your login, `verify`'s MCP lines were always skipped:
+  `claude mcp list` waited for input until it timed out. A skipped line now
+  also says why (timed out, or the exit code and first line of output).
+
 ## Phase 17a, step 2: MCP servers on the page
 
 - "Your box" has an **MCP servers** card: the servers with **Remove**, and

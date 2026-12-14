@@ -36,6 +36,7 @@ VALID: dict[str, Any] = {
                 "command": ["mcp-server-filesystem", "/workspace"],
                 "env": ["GH_TOKEN"],
                 "domains": ["api.github.com"],
+                "ask": False,
             },
             {
                 "name": "py_tool",
@@ -43,6 +44,7 @@ VALID: dict[str, Any] = {
                 "command": ["some-mcp"],
                 "env": [],
                 "domains": [],
+                "ask": True,
             },
         ]
     },
@@ -152,6 +154,7 @@ class ConfigTest(unittest.TestCase):
                 "firewall",
             ),
             "mcp unknown key": (changed("mcp.servers.0.enabled", True), "unknown key"),
+            "mcp ask": (changed("mcp.servers.0.ask", "yes"), "true or false"),
         }
         for name, (data, message) in cases.items():
             with self.subTest(name), self.assertRaises(ConfigError) as error:
@@ -162,6 +165,13 @@ class ConfigTest(unittest.TestCase):
         config = parse_config(changed("mcp", DELETE))
         self.assertEqual(config.mcp_servers, ())
         self.assertNotIn("mcp", config.to_dict())
+
+    def test_mcp_server_asks_unless_told_otherwise(self) -> None:
+        # Configs saved before the switch existed get the safe choice
+        self.assertTrue(
+            parse_config(changed("mcp.servers.1.ask", DELETE)).mcp_servers[1].ask
+        )
+        self.assertFalse(parse_config(VALID).mcp_servers[0].ask)
 
     def test_mcp_server_websites_are_allowed(self) -> None:
         self.assertEqual(parse_config(VALID).domains[-1], "api.github.com")
@@ -184,7 +194,10 @@ class ConfigTest(unittest.TestCase):
         for key in ("network", "secrets", "mcp"):
             self.assertEqual(set(props[key]["required"]), set(VALID[key]))
         server = props["mcp"]["properties"]["servers"]["items"]
-        self.assertEqual(set(server["required"]), set(VALID["mcp"]["servers"][0]))
+        self.assertEqual(
+            set(server["required"]), set(VALID["mcp"]["servers"][0]) - {"ask"}
+        )
+        self.assertEqual(set(server["properties"]), set(VALID["mcp"]["servers"][0]))
         sources = server["properties"]["install"]["propertyNames"]["enum"]
         self.assertEqual(tuple(sources), MCP_SOURCES)
 

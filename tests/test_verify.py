@@ -13,6 +13,7 @@ from coopedup.config import Config, McpServer, PathRule
 from coopedup.patterns import build_plan
 from coopedup.verify import (
     CANARY_PREFIX,
+    Result,
     box_script,
     canary_targets,
     git_history,
@@ -152,13 +153,30 @@ class ScriptTest(unittest.TestCase):
         )
 
 
+class AskRuleCheckTest(unittest.TestCase):
+    def test_a_line_per_server_that_asks(self) -> None:
+        config = Config(
+            mcp_servers=(
+                McpServer("files", "npm", "a@1.0.0", ("a",)),
+                McpServer("quiet", "npm", "b@1.0.0", ("b",), ask=False),
+            )
+        )
+        root = make_reference_project(
+            Path(self.enterContext(tempfile.TemporaryDirectory()))
+        )
+        script = box_script(config, build_plan(root, config), None)
+        self.assertIn("MCP server asks before each use: files", script)
+        self.assertIn('"mcp__files__*"', script)
+        self.assertNotIn("before each use: quiet", script)
+
+
 class McpCheckTest(unittest.TestCase):
     """The in-box check reads `claude mcp list`; a fake claude prints it here."""
 
     FILES = Config(mcp_servers=(McpServer("files", "npm", "a@1.0.0", ("a",)),))
     LISTED = "Checking MCP server health…\n\nfiles: /usr/local/bin/a - ✓ Connected\n"
 
-    def run_check(self, config: Config, output: str, code: int = 0) -> list[str]:
+    def run_results(self, config: Config, output: str, code: int = 0) -> list[Result]:
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "out.txt").write_text(output)
             fake = Path(tmp) / "claude"
@@ -173,7 +191,10 @@ class McpCheckTest(unittest.TestCase):
                 check=True,
             )
         results, _, _ = parse(done.stdout)
-        return [r.status for r in results]
+        return results
+
+    def run_check(self, config: Config, output: str, code: int = 0) -> list[str]:
+        return [r.status for r in self.run_results(config, output, code)]
 
     def test_exactly_the_configured_servers_connected(self) -> None:
         self.assertEqual(self.run_check(self.FILES, self.LISTED), ["pass", "pass"])
@@ -204,6 +225,20 @@ class McpCheckTest(unittest.TestCase):
     def test_claude_failing_is_skipped_never_passed(self) -> None:
         self.assertEqual(self.run_check(Config(), "", code=1), ["skipped"])
         self.assertEqual(self.run_check(self.FILES, "", code=1), ["skipped", "skipped"])
+
+    def test_a_skip_says_why(self) -> None:
+        results = self.run_results(Config(), "boom\nmore\n", code=3)
+        self.assertEqual(
+            results[0].detail, "claude mcp list didn't run in the box: code 3: boom"
+        )
+        timed_out = self.run_results(Config(), "", code=124)
+        self.assertIn("timed out after 120 s", timed_out[0].detail)
+        sneaky = self.run_results(Config(), "\x1b[2Jgone\n", code=1)
+        self.assertIn("\\x1b[2Jgone", sneaky[0].detail)  # shown, not obeyed
+
+    def test_claude_gets_no_input_to_wait_for(self) -> None:
+        # With a login in the box, claude mcp list waited for input forever
+        self.assertIn("claude mcp list < /dev/null", mcp_check(Config()))
 
 
 class NewItemsTest(unittest.TestCase):

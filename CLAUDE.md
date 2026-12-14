@@ -171,6 +171,10 @@ page only carry decisions out or display them.
   skipped for "your MCP servers start" until then; coopedup never answers
   it for the user (only the integration tests mark their throwaway box
   trusted, with `TRUST_WORKSPACE`).
+- `claude` commands run in the box without a terminal (like `verify`'s
+  `claude mcp list`) need `< /dev/null`: with a login in the volume they
+  wait for input until the timeout. The integration tests have no login, so
+  they can't catch this; check on a real project.
 
 ## Rules for changes
 

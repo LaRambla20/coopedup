@@ -26,10 +26,10 @@ from pathlib import Path
 
 from coopedup import known
 from coopedup.config import CONFIG_PATH, Config, load_config
-from coopedup.generator import hidden_patterns
+from coopedup.generator import hidden_patterns, mcp_ask_rule
 from coopedup.patterns import Plan, build_plan, expand
 from coopedup.runner import check_up_to_date, prepare, state_dir
-from coopedup.tripwire import changes, snapshot
+from coopedup.tripwire import changes, printable, snapshot
 
 CANARY_ENV = "COOPEDUP_CANARY"
 CANARY_PREFIX = "coopedup-canary-"
@@ -224,6 +224,13 @@ def box_script(config: Config, plan: Plan, probe: str | None) -> str:
         )
         lines.append(f"check {q('protected, read-only: ' + rel)} sh -c {q(test)}")
     lines.append(mcp_check(config))
+    for server in config.mcp_servers:
+        if server.ask:  # the rule that makes Claude Code ask, even in auto mode
+            rule = q(f'"{mcp_ask_rule(server)}"')
+            lines.append(
+                f"check {q('MCP server asks before each use: ' + server.name)}"
+                f" grep -qF {rule} /etc/claude-code/managed-settings.json"
+            )
     if probe:
         lines.append(f"mkdir -p {q(probe + '/.git/hooks')}")
 
@@ -264,7 +271,9 @@ def mcp_check(config: Config) -> str:
         f'printf "%s\\n" "$out" | grep -q {q(f"^{n}: .*Connected")}' for n in names
     )
     lines = [
-        f"if out=$(timeout {MCP_LIST_TIMEOUT} claude mcp list 2>&1); then",
+        # < /dev/null: with a login in the box, claude waits for input that
+        # never comes, until the timeout (seen on a real box, 2026-12-14)
+        f"if out=$(timeout {MCP_LIST_TIMEOUT} claude mcp list < /dev/null 2>&1); then",
         '  found=$(printf "%s\\n" "$out"'
         ' | sed -n "s/^\\([A-Za-z0-9_-][A-Za-z0-9_-]*\\): .*/\\1/p"'
         " | LC_ALL=C sort | tr '\\n' ' ' | sed 's/ $//')",
@@ -278,9 +287,17 @@ def mcp_check(config: Config) -> str:
             f"    echo {q(f'SKIP {started}{SKIP_SEP}{NOT_TRUSTED}')}",
             f"  else echo {q('FAIL ' + started)}; fi",
         ]
-    lines.append(f"else echo {q(f'SKIP {listed}{SKIP_SEP}{NO_MCP_LIST}')}")
+    # Why it didn't run, on the same line: timed out, or its code and first line
+    timed_out = f"{NO_MCP_LIST}: timed out after {MCP_LIST_TIMEOUT} s"
+    lines += [
+        "else rc=$?",
+        f"  if [ $rc = 124 ]; then why={q(timed_out)}",
+        f'  else why="{NO_MCP_LIST}: code $rc: $(printf "%s\\n" "$out" | head -n 1)"',
+        "  fi",
+        f"  printf 'SKIP %s{SKIP_SEP}%s\\n' {q(listed)} \"$why\"",
+    ]
     if names:
-        lines.append(f"  echo {q(f'SKIP {started}{SKIP_SEP}{NO_MCP_LIST}')}")
+        lines.append(f"  printf 'SKIP %s{SKIP_SEP}%s\\n' {q(started)} \"$why\"")
     lines.append("fi")
     return "\n".join(lines)
 
@@ -299,7 +316,8 @@ def parse(output: str) -> tuple[list[Result], int | None, list[str]]:
             results.append(Result(rest, "pass" if word == "PASS" else "fail"))
         elif word == "SKIP":
             name, _, why = rest.partition(SKIP_SEP)
-            results.append(Result(name, "skipped", why))
+            # the reason can hold output from the box: show it, never obey it
+            results.append(Result(name, "skipped", printable(why)))
         elif word == "LEAK":
             leaks.append(rest)
         elif word == "GREP_RC" and rest.isdigit():

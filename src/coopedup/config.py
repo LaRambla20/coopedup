@@ -80,6 +80,7 @@ class McpServer:
     command: tuple[str, ...]  # program name, then its arguments
     env: tuple[str, ...] = ()  # secret names, also in secrets.env
     domains: tuple[str, ...] = ()
+    ask: bool = True  # Claude Code asks before each use, even in auto mode
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -88,6 +89,7 @@ class McpServer:
             "command": list(self.command),
             "env": list(self.env),
             "domains": list(self.domains),
+            "ask": self.ask,
         }
 
 
@@ -234,7 +236,9 @@ def _domains(value: object, where: str) -> tuple[str, ...]:
 
 
 def _mcp_server(value: object, where: str, secret_env: list[str]) -> McpServer:
-    item = _object(value, where, {"name", "install", "command", "env", "domains"})
+    item = _object(
+        value, where, {"name", "install", "command", "env", "domains"}, {"ask"}
+    )
     name = _string(item["name"], f"{where}.name")
     if not _MCP_NAME.fullmatch(name):
         raise ConfigError(
@@ -277,7 +281,10 @@ def _mcp_server(value: object, where: str, secret_env: list[str]) -> McpServer:
     if len(set(env)) != len(env):
         raise ConfigError(f"{where}.env lists a name twice")
     domains = _domains(item["domains"], f"{where}.domains")
-    return McpServer(name, source, package, command, env, domains)
+    ask = item.get("ask", True)  # left out: ask, the safe choice
+    if not isinstance(ask, bool):
+        raise ConfigError(f"{where}.ask must be true or false")
+    return McpServer(name, source, package, command, env, domains, ask)
 
 
 def _object(

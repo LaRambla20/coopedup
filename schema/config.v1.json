@@ -91,6 +91,10 @@
                 "type": "array",
                 "items": { "type": "string" },
                 "description": "Extra websites this server needs."
+              },
+              "ask": {
+                "type": "boolean",
+                "description": "Claude Code asks before each use of the server's tools, even in auto mode. Default true."
               }
             }
           }

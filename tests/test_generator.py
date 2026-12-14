@@ -43,7 +43,9 @@ WITH_MCP = Config(
             ("FILES_TOKEN",),
             ("api.files.dev",),
         ),
-        McpServer("py_tool", "pip", "some-mcp==1.0.2", ("some-mcp", "--quiet")),
+        McpServer(
+            "py_tool", "pip", "some-mcp==1.0.2", ("some-mcp", "--quiet"), ask=False
+        ),
     ),
 )
 
@@ -89,6 +91,8 @@ class GeneratorTest(unittest.TestCase):
 
     def test_no_mcp_server_loads_by_default(self) -> None:
         files = generate(Config(), None, None)
+        managed = json.loads(files[".coopedup/generated/managed-settings.json"])
+        self.assertNotIn("ask", managed["permissions"])
         mcp = json.loads(files[".coopedup/generated/managed-mcp.json"])
         self.assertEqual(mcp, {"mcpServers": {}})  # exclusive control, nothing in it
         self.assertIn("# MCP servers: none\n", files[".coopedup/generated/Dockerfile"])
@@ -128,6 +132,8 @@ class GeneratorTest(unittest.TestCase):
             ],
         )
         self.assertNotIn("mcp__*", managed["permissions"]["deny"])  # would block them
+        # files asks before each use, even in auto mode; py_tool was switched off
+        self.assertEqual(managed["permissions"]["ask"], ["mcp__files__*"])
         self.assertTrue(managed["allowManagedMcpServersOnly"])
         self.assertTrue(managed["disableClaudeAiConnectors"])
         docker = files[".coopedup/generated/Dockerfile"]
@@ -154,6 +160,7 @@ class GeneratorTest(unittest.TestCase):
         readme = files[".coopedup/README.md"]
         self.assertIn("api.files.dev (for the MCP server files)", readme)
         self.assertIn("**py_tool**: `some-mcp==1.0.2` from PyPI", readme)
+        self.assertIn("Claude Code asks you before each use", readme)
 
     def test_server_side_tools_switch(self) -> None:
         config = Config(server_side_tools=True)

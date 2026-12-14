@@ -809,6 +809,13 @@ never pass.
   accepted). coopedup never answers the trust question; only the
   integration tests mark their throwaway box as trusted.
 
+**Added after 17a (2026-12-14, the user's choice):** a per-server `ask`
+switch, on by default (missing means on). It adds `mcp__<server>__*` to the
+managed settings' `permissions.ask`, which auto mode's classifier can't
+approve, so Claude Code asks before every call. Found while testing: auto
+mode is the default and had approved a call without asking. Not confirmed
+in the docs: whether ask rules hold in `bypassPermissions` mode.
+
 **Honest limits** (rule 11; page, guide and README):
 - The package is downloaded when the image is built, **outside the
   firewall**. The exact version pins the package itself, not its

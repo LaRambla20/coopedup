@@ -167,6 +167,9 @@ class BrowserTest(PageCase):
         self.expect(self.page.locator(".plain").first).to_contain_text(
             "MCP servers in the box: files"
         )
+        self.expect(self.page.locator(".plain").first).to_contain_text(
+            "asks before each use"
+        )
         self.key("save").click()
         self.expect(self.page.get_by_role("heading", name="Wrote")).to_be_visible()
         saved = json.loads((self.root / ".coopedup/config.json").read_text())
@@ -179,9 +182,13 @@ class BrowserTest(PageCase):
                     "command": ["mcp-server-filesystem", "/workspace"],
                     "env": ["GH_TOKEN"],
                     "domains": ["api.files.dev"],
+                    "ask": True,  # on unless switched off
                 }
             ],
         )
+        managed = self.root / ".coopedup/generated/managed-settings.json"
+        rules = json.loads(managed.read_text())["permissions"]
+        self.assertEqual(rules["ask"], ["mcp__files__*"])
         generated = self.root / ".coopedup/generated/managed-mcp.json"
         self.assertIn("files", json.loads(generated.read_text())["mcpServers"])
 
@@ -194,6 +201,16 @@ class BrowserTest(PageCase):
         self.key("mcp-remove:files").click()  # the way back
         self.expect(self.page.locator("#banner")).to_be_hidden()
         self.expect(self.key("review")).to_be_enabled()
+
+    def test_a_server_can_stop_asking(self) -> None:
+        self.write_config(Config(mode="open", secret_env=("GH_TOKEN",)))
+        self.page.goto(self.server.url)
+        self.add_server("@modelcontextprotocol/server-filesystem@2.4.3")
+        self.key("mcp-ask:files").uncheck()
+        saved = self.save()
+        self.assertFalse(saved["mcp"]["servers"][0]["ask"])
+        managed = self.root / ".coopedup/generated/managed-settings.json"
+        self.assertNotIn("ask", json.loads(managed.read_text())["permissions"])
 
 
 if __name__ == "__main__":

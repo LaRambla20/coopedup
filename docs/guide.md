@@ -180,7 +180,8 @@ from the box.
       "install": { "npm": "@modelcontextprotocol/server-filesystem@2.4.3" },
       "command": ["mcp-server-filesystem", "/workspace"],
       "env": [],
-      "domains": []
+      "domains": [],
+      "ask": true
     }
   ]
 }
@@ -193,16 +194,21 @@ from the box.
 - `env`: names of secrets the server needs. Each one must also be in
   `secrets.env`.
 - `domains`: websites the server needs, added to the box's list.
+- `ask`: `true` (the default, also when left out) makes Claude Code ask you
+  before **every** call to this server's tools, even in auto mode. The rule
+  is locked in the box, so the agent can't turn it off. On the page it's the
+  **Ask before each use** box. Turn it off for servers you trust; with it on,
+  "don't ask again" doesn't stop the questions.
 
 On the page, type the command and its arguments separated by spaces (an
 argument that contains a space needs the config file). After you save, the
 next `run` rebuilds the box with the server in it; if you edited the config
 file, run `coopedup generate` first. To turn a server off, remove it from the list. Claude Code starts the
 servers only after you answer its "trust this folder?" question, the first
-time you start the agent in the box. Whether it asks you before using a
-server's tool depends on its permission mode, as for other tools (in auto
-mode, a checker decides instead of you). The box limits what the server can
-do either way.
+time you start the agent in the box. With `ask` off, whether it asks before
+using a server's tool depends on its permission mode, as for other tools (in
+auto mode, the default, a checker decides instead of you). The box limits
+what the server can do either way.
 
 What to know:
 
@@ -460,7 +466,8 @@ Runs one command in the box, without the agent or a live page. For pipes and
 Plants a random test string in every hidden and scratch folder, searches the
 whole box for it, and tries to escape: writing to locked files, reaching
 blocked websites, getting admin rights. Asks Claude Code which MCP servers
-load, and expects exactly the ones in the config. Whether they *start* is
+load, and expects exactly the ones in the config, and that the ones set to
+ask have their rule in the box. Whether they *start* is
 checked only after you've started the agent once in the box and answered its
 "trust this folder?" question; until then that line is ⏭️ skipped. Also checks git history and
 hard links. Each line is ✅ passed, ❌ failed, ⚠️ worth a look or ⏭️ skipped. Ends
@@ -506,7 +513,7 @@ run `coopedup generate`. All keys are required, except `note` and `mcp`.
 | `network.serverSideTools` | `true` allows web search and web fetch |
 | `secrets.env` | variable names |
 | `secrets.files` | must be `[]` for now |
-| `mcp.servers` | optional: MCP servers installed in the box, each with `name`, `install`, `command`, `env`, `domains` ([MCP servers](#mcp-servers)) |
+| `mcp.servers` | optional: MCP servers installed in the box, each with `name`, `install`, `command`, `env`, `domains` and optional `ask` ([MCP servers](#mcp-servers)) |
 
 ## Where coopedup keeps things
 

@@ -147,6 +147,11 @@ def mcp_command(server: McpServer) -> list[str]:
     return [f"{folder}/{program}", *args]
 
 
+def mcp_ask_rule(server: McpServer) -> str:
+    """The permission rule that covers every tool of the server."""
+    return f"mcp__{server.name}__*"
+
+
 def dockerfile(config: Config) -> str:
     """The Dockerfile template, with one install step per MCP server.
 
@@ -209,18 +214,27 @@ def managed_settings(config: Config) -> dict[str, object]:
       checked 2026-12-14): allowedMcpServers gets each one's exact command
       ("serverCommand" matches command and arguments exactly), a second
       lock next to managed-mcp.json; "mcp__*" goes, since deny beats allow
+    - an "ask" rule per server with ask on: "mcp__<server>__*" matches all its
+      tools (https://code.claude.com/docs/en/permissions#mcp), and ask rules
+      come before auto mode's classifier, which "cannot auto-approve a
+      matching action" (https://code.claude.com/docs/en/auto-mode-config#add-a-human-checkpoint,
+      both checked 2026-12-14)
     - claudeMd (managed settings only) loads before any other CLAUDE.md:
       https://code.claude.com/docs/en/memory (checked 2026-12-03). It is
       advice; the mounts and the firewall do the hiding and blocking.
     """
+    permissions: dict[str, list[str]] = {
+        "deny": [
+            *_deny_rules(config, "//workspace/"),
+            *([] if config.mcp_servers else ["mcp__*"]),
+        ]
+    }
+    ask = [mcp_ask_rule(s) for s in config.mcp_servers if s.ask]
+    if ask:
+        permissions["ask"] = ask
     return {
         "claudeMd": read_asset("templates/agent-notes.md"),
-        "permissions": {
-            "deny": [
-                *_deny_rules(config, "//workspace/"),
-                *([] if config.mcp_servers else ["mcp__*"]),
-            ]
-        },
+        "permissions": permissions,
         "allowManagedHooksOnly": True,
         "hooks": {
             event: REPORT_HOOK
@@ -266,6 +280,7 @@ def readme(config: Config) -> str:
         f"started as `{' '.join(s.command)}`"
         + (f"; websites: {', '.join(s.domains)}" if s.domains else "")
         + (f"; secrets: {', '.join(f'`{n}`' for n in s.env)}" if s.env else "")
+        + ("; Claude Code asks you before each use" if s.ask else "")
         for s in config.mcp_servers
     ]
     if servers:

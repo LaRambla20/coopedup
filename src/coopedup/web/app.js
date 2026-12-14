@@ -18,7 +18,7 @@ const LOOK = {
 };
 const UNLOCKABLE = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"]; // patterns.UNLOCKABLE
 const S = {
-  mcpForm: { open: false, source: "npm", secrets: new Set() }, // the Add server form
+  mcpForm: { open: false, source: "npm", secrets: new Set(), ask: true }, // the Add server form
   step: 0, data: null, config: null, preview: null, error: null,
   selected: null, open: new Set(), counts: {}, saved: null, savedConfig: null, notice: null,
   keyOpen: null, // the picture's key: open until the first save, then as left
@@ -827,9 +827,11 @@ function mcpPanel() {
       command: value(command).split(/\s+/),
       env: S.config.secrets.env.filter((n) => form.secrets.has(n)),
       domains: value(sites).toLowerCase().split(/[\s,]+/).filter(Boolean),
+      ask: form.ask,
     });
     for (const f of [name, pkg, command, sites]) f.querySelector("input").value = "";
     form.secrets.clear();
+    form.ask = true;
     changed();
   };
   for (const f of [name, pkg, command, sites]) f.querySelector("input").addEventListener("keydown", (ev) => { if (ev.key === "Enter") add(); });
@@ -840,7 +842,8 @@ function mcpPanel() {
       h("span", { class: "server" }, h("strong", {}, server.name), h("br"),
         h("span", { class: "muted small" }, breakable(serverText(server), /(?<=[/@])/)),
         server.domains.length ? [h("br"), h("span", { class: "muted small" }, "Websites: ", breakable(server.domains.join(", "), /(?=\.)/))] : null,
-        server.env.length ? [h("br"), h("span", { class: "muted small" }, `Secrets: ${server.env.join(", ")}`)] : null),
+        server.env.length ? [h("br"), h("span", { class: "muted small" }, `Secrets: ${server.env.join(", ")}`)] : null,
+        askToggle(server.ask, `mcp-ask:${server.name}`, () => { server.ask = !server.ask; changed(); })),
       h("button", { "data-key": `mcp-remove:${server.name}`, onclick: () => removeServer(server.name) }, "Remove")))
       : h("p", { class: "muted" }, "None. No MCP server loads in the box."),
     h("details", { class: "add-server", open: form.open, ontoggle: (ev) => { form.open = ev.target.open; } },
@@ -856,8 +859,17 @@ function mcpPanel() {
             onchange: () => { if (!form.secrets.delete(n)) form.secrets.add(n); } }),
           h("code", {}, n)))) : null,
       sites,
+      askToggle(form.ask, "mcp:ask", () => { form.ask = !form.ask; }),
       h("button", { "data-key": "mcp:add", onclick: add }, "Add server")),
     h("p", { class: "muted small" }, "A server runs inside the box like the agent: it sees what the agent sees and reaches only the allowed websites. It's downloaded when the box is built, outside the firewall, and only its own version is fixed: pick servers you trust. Claude Code starts it after you answer its \u201ctrust this folder?\u201d question in the box. Servers on your computer can never be reached."));
+}
+
+// Ask before each use: a locked rule in the box, so even auto mode asks you
+function askToggle(on, key, flip) {
+  return h("label", { class: "toggle" },
+    h("input", { type: "checkbox", checked: on, "data-key": key, onchange: flip }),
+    h("span", {}, "Ask before each use", h("br"),
+      h("span", { class: "muted small" }, "Claude Code asks you before every call to this server, even in auto mode.")));
 }
 
 function details() {
@@ -972,7 +984,7 @@ function review() {
         h("li", {}, c.network.serverSideTools ? "Web search and fetch are allowed (outside your firewall)." : "Web search and fetch are blocked."),
         h("li", {}, c.secrets.env.length ? `Secrets passed in: ${c.secrets.env.join(", ")}.` : "No secrets are passed in."),
         h("li", {}, mcpServers().length
-          ? ["MCP servers in the box: ", ...mcpServers().flatMap((x, i) => [i ? "; " : "", h("code", {}, x.name), ` (${serverText(x)}${x.domains.length ? `, reaches ${x.domains.join(", ")}` : ""})`]), "."]
+          ? ["MCP servers in the box: ", ...mcpServers().flatMap((x, i) => [i ? "; " : "", h("code", {}, x.name), ` (${serverText(x)}${x.domains.length ? `, reaches ${x.domains.join(", ")}` : ""}${x.ask ? ", asks before each use" : ""})`]), "."]
           : "No MCP server loads in the box."),
         h("li", {}, "Git hooks and config, Claude and editor settings, .env and .envrc files are never writable in the box. CLAUDE.md and AGENTS.md only if you unlock them."))),
     preview && preview.notes.length ? h("div", { class: "card" }, h("h2", {}, "Notes"),
