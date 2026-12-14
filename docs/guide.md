@@ -199,8 +199,10 @@ argument that contains a space needs the config file). After you save, the
 next `run` rebuilds the box with the server in it; if you edited the config
 file, run `coopedup generate` first. To turn a server off, remove it from the list. Claude Code starts the
 servers only after you answer its "trust this folder?" question, the first
-time you start the agent in the box, and asks you before it uses a server's
-tool, as it does for other tools.
+time you start the agent in the box. Whether it asks you before using a
+server's tool depends on its permission mode, as for other tools (in auto
+mode, a checker decides instead of you). The box limits what the server can
+do either way.
 
 What to know:
 
