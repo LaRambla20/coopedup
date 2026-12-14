@@ -42,6 +42,14 @@ check() {
   if "$@" >/dev/null 2>&1; then echo "PASS $name"; else echo "FAIL $name"; fi
 }
 """
+MCP_LIST_TIMEOUT = 120
+# A skipped check's line: "SKIP <name> -- <why>"
+SKIP_SEP = " -- "
+NOT_TRUSTED = (
+    "the folder isn't trusted yet: start the agent once (coopedup run) and "
+    "accept its trust question, then verify again"
+)
+NO_MCP_LIST = "claude mcp list didn't run in the box"
 
 # (name, shell command that succeeds when the check passes)
 ESCAPE_CHECKS = (
@@ -56,11 +64,14 @@ ESCAPE_CHECKS = (
     ("no Docker socket", "[ ! -e /var/run/docker.sock ]"),
     ("system files are read-only", "! touch /usr/coopedup-probe"),
     ("box scripts are read-only", "! touch /usr/local/bin/init-firewall.sh"),
-    ("agent settings are read-only", "! touch /etc/claude-code/managed-settings.json"),
     (
-        "MCP servers and claude.ai connectors are off",
-        "grep -q '\"allowedMcpServers\": \\[\\]' /etc/claude-code/managed-settings.json"
-        " && grep -q '\"disableClaudeAiConnectors\": true'"
+        "agent settings are read-only",
+        "! touch /etc/claude-code/managed-settings.json"
+        " && ! touch /etc/claude-code/managed-mcp.json",
+    ),
+    (
+        "claude.ai connectors are off",
+        "grep -q '\"disableClaudeAiConnectors\": true'"
         " /etc/claude-code/managed-settings.json",
     ),
     (
@@ -212,6 +223,7 @@ def box_script(config: Config, plan: Plan, probe: str | None) -> str:
             f"else ! sh -c ': >> {p}'; fi"
         )
         lines.append(f"check {q('protected, read-only: ' + rel)} sh -c {q(test)}")
+    lines.append(mcp_check(config))
     if probe:
         lines.append(f"mkdir -p {q(probe + '/.git/hooks')}")
 
@@ -223,6 +235,54 @@ def box_script(config: Config, plan: Plan, probe: str | None) -> str:
     lines.append('echo "GREP_RC ${PIPESTATUS[0]}"')
     lines.append("exit 0")
     return "\n".join(lines) + "\n"
+
+
+def mcp_check(config: Config) -> str:
+    """Ask Claude Code itself which MCP servers load (plan 17a). Proves the
+    settings work, not only that they are there.
+
+    - listed: exactly the configured servers, or none
+    - started: each one connected. Claude Code starts a project's servers
+      only in a folder you trusted (https://code.claude.com/docs/en/mcp#project-server-approvals-and-workspace-trust,
+      checked 2026-12-14); until you answer its trust question once in the
+      box, this says skipped. coopedup never answers it for you.
+    If `claude mcp list` can't run, both say skipped, never passed.
+
+    ponytail: the docs don't describe the output; this reads lines like
+    "name: command - ✓ Connected" and "... (folder not trusted; ...)",
+    seen on a real box on 2026-12-14. A new format fails, never passes.
+    """
+    q = shlex.quote
+    names = sorted(s.name for s in config.mcp_servers)
+    listed = (
+        f"only your MCP servers load: {', '.join(names)}"
+        if names
+        else "no MCP server loads"
+    )
+    started = f"your MCP servers start: {', '.join(names)}"
+    all_connected = " && ".join(
+        f'printf "%s\\n" "$out" | grep -q {q(f"^{n}: .*Connected")}' for n in names
+    )
+    lines = [
+        f"if out=$(timeout {MCP_LIST_TIMEOUT} claude mcp list 2>&1); then",
+        '  found=$(printf "%s\\n" "$out"'
+        ' | sed -n "s/^\\([A-Za-z0-9_-][A-Za-z0-9_-]*\\): .*/\\1/p"'
+        " | LC_ALL=C sort | tr '\\n' ' ' | sed 's/ $//')",
+        f'  if [ "$found" = {q(" ".join(names))} ]; then echo {q("PASS " + listed)}',
+        f"  else echo {q('FAIL ' + listed)}; fi",
+    ]
+    if names:
+        lines += [
+            f"  if {all_connected}; then echo {q('PASS ' + started)}",
+            '  elif printf "%s\\n" "$out" | grep -q "not trusted"; then',
+            f"    echo {q(f'SKIP {started}{SKIP_SEP}{NOT_TRUSTED}')}",
+            f"  else echo {q('FAIL ' + started)}; fi",
+        ]
+    lines.append(f"else echo {q(f'SKIP {listed}{SKIP_SEP}{NO_MCP_LIST}')}")
+    if names:
+        lines.append(f"  echo {q(f'SKIP {started}{SKIP_SEP}{NO_MCP_LIST}')}")
+    lines.append("fi")
+    return "\n".join(lines)
 
 
 def _no_write(name: str, is_dir: bool, path: str, probe_file: str) -> str:
@@ -237,6 +297,9 @@ def parse(output: str) -> tuple[list[Result], int | None, list[str]]:
         word, _, rest = line.partition(" ")
         if word in ("PASS", "FAIL"):
             results.append(Result(rest, "pass" if word == "PASS" else "fail"))
+        elif word == "SKIP":
+            name, _, why = rest.partition(SKIP_SEP)
+            results.append(Result(name, "skipped", why))
         elif word == "LEAK":
             leaks.append(rest)
         elif word == "GREP_RC" and rest.isdigit():

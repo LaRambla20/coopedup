@@ -7,6 +7,7 @@ from typing import Any
 from coopedup.config import (
     ACCESS_LEVELS,
     AGENTS,
+    MCP_SOURCES,
     MODES,
     VERSION,
     Config,
@@ -27,6 +28,24 @@ VALID: dict[str, Any] = {
     ],
     "network": {"allow": ["pypi.org"], "serverSideTools": False},
     "secrets": {"env": ["GH_TOKEN"], "files": []},
+    "mcp": {
+        "servers": [
+            {
+                "name": "files",
+                "install": {"npm": "@modelcontextprotocol/server-filesystem@2.4.3"},
+                "command": ["mcp-server-filesystem", "/workspace"],
+                "env": ["GH_TOKEN"],
+                "domains": ["api.github.com"],
+            },
+            {
+                "name": "py_tool",
+                "install": {"pip": "some-mcp==1.0.2"},
+                "command": ["some-mcp"],
+                "env": [],
+                "domains": [],
+            },
+        ]
+    },
 }
 
 
@@ -65,7 +84,7 @@ class ConfigTest(unittest.TestCase):
     def test_required_domains_always_come_first(self) -> None:
         domains = parse_config(VALID).domains
         self.assertEqual(domains[0], "api.anthropic.com")
-        self.assertEqual(domains[-1], "pypi.org")
+        self.assertEqual(domains[4:], ("pypi.org", "api.github.com"))
 
     def test_rejects(self) -> None:
         cases = {
@@ -94,11 +113,58 @@ class ConfigTest(unittest.TestCase):
                 "never its value",
             ),
             "secret files": (changed("secrets.files", ["x"]), "not supported yet"),
+            "mcp name": (changed("mcp.servers.0.name", "my server"), "letters"),
+            "mcp twice": (changed("mcp.servers.1.name", "files"), "used twice"),
+            "mcp two sources": (
+                changed("mcp.servers.0.install", {"npm": "a@1.0.0", "pip": "a==1"}),
+                "one source",
+            ),
+            "mcp source": (
+                changed("mcp.servers.0.install", {"docker": "a:1"}),
+                "must be one of npm, pip",
+            ),
+            "npm tag": (changed("mcp.servers.0.install.npm", "a@latest"), "exact"),
+            "npm range": (changed("mcp.servers.0.install.npm", "a@^1.2.3"), "exact"),
+            "npm no version": (changed("mcp.servers.0.install.npm", "a"), "exact"),
+            "npm url": (
+                changed("mcp.servers.0.install.npm", "https://x.org/a.tgz"),
+                "exact",
+            ),
+            "npm quote": (changed("mcp.servers.0.install.npm", 'a@1.0.0"'), "exact"),
+            "pip range": (changed("mcp.servers.1.install.pip", "a>=1.0"), "exact"),
+            "pip wildcard": (changed("mcp.servers.1.install.pip", "a==1.*"), "exact"),
+            "pip path": (changed("mcp.servers.1.install.pip", "./a"), "exact"),
+            "command path": (
+                changed("mcp.servers.0.command", ["/usr/bin/x"]),
+                "without a folder",
+            ),
+            "command empty": (changed("mcp.servers.0.command", []), "program"),
+            "command control": (
+                changed("mcp.servers.0.command", ["x", "a\nb"]),
+                "control characters",
+            ),
+            "mcp secret not passed": (
+                changed("mcp.servers.0.env", ["OTHER"]),
+                "must also be in secrets.env",
+            ),
+            "mcp test domain": (
+                changed("mcp.servers.0.domains", ["example.com"]),
+                "firewall",
+            ),
+            "mcp unknown key": (changed("mcp.servers.0.enabled", True), "unknown key"),
         }
         for name, (data, message) in cases.items():
             with self.subTest(name), self.assertRaises(ConfigError) as error:
                 parse_config(data)
             self.assertIn(message, str(error.exception), name)
+
+    def test_mcp_is_optional_and_left_out_when_empty(self) -> None:
+        config = parse_config(changed("mcp", DELETE))
+        self.assertEqual(config.mcp_servers, ())
+        self.assertNotIn("mcp", config.to_dict())
+
+    def test_mcp_server_websites_are_allowed(self) -> None:
+        self.assertEqual(parse_config(VALID).domains[-1], "api.github.com")
 
     def test_names_that_only_look_like_the_test_domain_are_fine(self) -> None:
         for domain in ("notexample.com", "example.com.org"):
@@ -113,9 +179,14 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(tuple(props["mode"]["enum"]), MODES)
         access = props["paths"]["items"]["properties"]["access"]["enum"]
         self.assertEqual(tuple(access), ACCESS_LEVELS)
-        self.assertEqual(set(schema["required"]), set(VALID))
-        for key in ("network", "secrets"):
+        self.assertEqual(set(schema["required"]), set(VALID) - {"mcp"})
+        self.assertEqual(set(props), set(VALID))
+        for key in ("network", "secrets", "mcp"):
             self.assertEqual(set(props[key]["required"]), set(VALID[key]))
+        server = props["mcp"]["properties"]["servers"]["items"]
+        self.assertEqual(set(server["required"]), set(VALID["mcp"]["servers"][0]))
+        sources = server["properties"]["install"]["propertyNames"]["enum"]
+        self.assertEqual(tuple(sources), MCP_SOURCES)
 
 
 if __name__ == "__main__":

@@ -53,6 +53,49 @@
         },
         "files": { "type": "array", "maxItems": 0 }
       }
+    },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["servers"],
+      "description": "MCP servers installed in the box at a fixed version. Only these load.",
+      "properties": {
+        "servers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "install", "command", "env", "domains"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+              "install": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 1,
+                "propertyNames": { "enum": ["npm", "pip"] },
+                "additionalProperties": { "type": "string" },
+                "description": "One source with an exact version: {\"npm\": \"name@1.2.3\"} or {\"pip\": \"name==1.2.3\"}."
+              },
+              "command": {
+                "type": "array",
+                "minItems": 1,
+                "items": { "type": "string" },
+                "description": "A program the package installs (no folder), then its arguments."
+              },
+              "env": {
+                "type": "array",
+                "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+                "description": "Secret names the server gets; each must also be in secrets.env."
+              },
+              "domains": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Extra websites this server needs."
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

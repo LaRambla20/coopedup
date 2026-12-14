@@ -200,6 +200,10 @@ Changes from the first draft, approved by the user on 2026-11-25:
   file or to the event log. The schema rejects anything that looks like a
   value (`NAME=...`).
 
+- `mcp.servers` (Phase 17a, approved by the user on 2026-12-14): MCP servers
+  installed in the box. Optional; a config without it has none. The format
+  and its checks are in Phase 17a.
+
 - `mode`:
   Since Phase 5b both modes bind the whole project read & write at
   `/workspace` and mount the rules on top; there is no "out of the box"
@@ -419,7 +423,8 @@ agent can do through it.
   for the exact setting names (e.g. `deniedMcpServers`) and for how to turn
   connectors off reliably. `verify` checks that no MCP server loads. The
   GUI shows one line: "MCP servers: none (can be added later)".
-- **Later (Phase 17), only two kinds may ever be added:**
+- **Later, only two kinds may ever be added** (local servers in Phase 17a,
+  moved ahead of Phase 6 on 2026-12-14; remote servers in Phase 17):
   - **Local servers running inside the box** (stdio, as uid 1000): they see
     only what the agent sees. The program is installed at image build time,
     at a pinned version. Its domains become cloud lines labelled with the
@@ -698,6 +703,153 @@ Each phase ends with passing tests and a short demo for the user.
 - The instruction-file diff and the tripwire's list are also shown on the live
   page when the run ends (kept in memory only).
 
+### Phase 17a: MCP servers inside the box (before Phase 6)
+Split from Phase 17 and moved ahead of Codex by the user on 2026-12-14,
+because users ask for it. Two steps, each ending with the user's OK:
+**step 1** the config, generator and `verify`; **step 2** the page.
+
+**What Claude Code offers.** Read on 2026-12-14 at
+https://code.claude.com/docs/en/managed-mcp; check again before coding and
+quote it in a code comment:
+- `/etc/claude-code/managed-mcp.json`, in the same format as `.mcp.json`,
+  takes **exclusive control**. When it exists, only its servers load: the
+  servers in `.mcp.json`, `~/.claude.json`, plugins, `--mcp-config` and the
+  claude.ai connectors don't.
+- `allowedMcpServers` matches a stdio server with `serverCommand`, the exact
+  command and arguments. `env` isn't compared.
+- `${VAR}` in a server's `env` expands from Claude's environment and needs no
+  allowlist entry.
+
+**Config** (format change approved 2026-12-14; `version` stays 1, the key is
+optional):
+```json
+"mcp": {
+  "servers": [
+    {
+      "name": "notes",
+      "install": { "npm": "@acme/notes-mcp@1.4.2" },
+      "command": ["notes-mcp", "--root", "/workspace"],
+      "env": ["NOTES_TOKEN"],
+      "domains": ["api.acme.dev"]
+    }
+  ]
+}
+```
+- `name`: letters, numbers, `-` and `_` (Claude Code's own rule). Each name
+  is used once.
+- `install`: exactly one of the following, at an exact version:
+  - `npm`: `package@1.2.3`
+  - `pip`: `package==1.2.3`
+
+  No other source (the user's choice). Version ranges, tags like `latest`,
+  URLs, git and local paths are refused. The checks are strict enough that
+  the value can go into the Dockerfile without quoting problems.
+- `command`: the name of a program the package installs (no `/`), then its
+  arguments. coopedup turns the name into an absolute path:
+  `/usr/local/bin/<name>` for npm, `/opt/coopedup-mcp/<server>/bin/<name>`
+  for pip.
+- `env`: secret names only (rule 13). Each name must also be in
+  `secrets.env`, or the config is refused. They are written as
+  `"NAME": "${NAME}"`.
+- `domains`: extra websites for this server. Same checks as `network.allow`
+  (`example.com` is refused). They join the firewall's list and are labelled
+  with the server's name in the generated README and the page.
+- **No on/off switch** (the user's choice): a server in the list is on;
+  remove it to turn it off. coopedup never reads `.mcp.json`, so no
+  exception to rule 7 is needed.
+
+**Generated files**
+- `Dockerfile`, one `RUN` per server, after Claude Code is installed:
+  - npm: `npm install -g "<spec>"`
+  - pip: a venv in `/opt/coopedup-mcp/<server>`, then
+    `pip install --no-cache-dir "<spec>"`
+
+  Each one ends with `test -x <absolute command>`, so a package without that
+  program fails the build (fail closed). Everything is owned by root.
+- `managed-mcp.json` (root-owned, mode 0644, next to `managed-settings.json`)
+  is **always** written, with an empty server map when there are no servers.
+  It is a stronger lock than today's empty allowlist, and it changes the
+  image tag once.
+- `managed-settings.json`:
+  - `allowManagedMcpServersOnly` and `disableClaudeAiConnectors` stay.
+  - `allowedMcpServers` gets one `serverCommand` entry per server, with the
+    same absolute command, as a second lock that older Claude Code versions
+    also obey.
+  - The `mcp__*` deny rule stays only when there are no servers. Deny beats
+    allow, so it would block the servers you chose; then `managed-mcp.json`
+    is the lock.
+- `.coopedup/README.md` lists each server: package, version, command and
+  websites.
+
+**In the box.** Claude Code starts the server as uid 1000 with no
+capabilities, so it sees only the files the agent sees and reaches only the
+allowed websites. Its tool calls already reach the live view through the
+managed hook (matcher `*`), and its lookups show up as DNS events. Those
+aren't labelled with the server's name (a limit; per-process labels would
+need more in the monitor).
+
+**`verify`.** A new check runs `claude mcp list` as uid 1000 in exec mode and
+expects exactly the configured names, or none. It replaces the
+`grep` of the settings file, and it also closes today's gap: proving that
+nothing loads, not only that the setting is there. First check that
+`claude mcp list` works in the box without a login; if not, say "skipped",
+never pass.
+
+**Found while building step 1 (2026-12-14):**
+- Current MCP servers need Node 24, so the box moved from `node:20` (end of
+  life since April 2026) to `node:24-bookworm-slim` (the user's choice). npm
+  servers install with `--engine-strict`, so a Node mismatch stops the build.
+- `claude mcp list` works without a login, but starts a project's servers
+  only in a folder whose trust question was answered. `verify` therefore has
+  two lines: "only your MCP servers load" (works anyway) and "your MCP
+  servers start" (skipped until the user has started the agent once and
+  accepted). coopedup never answers the trust question; only the
+  integration tests mark their throwaway box as trusted.
+
+**Honest limits** (rule 11; page, guide and README):
+- The package is downloaded when the image is built, **outside the
+  firewall**. The exact version pins the package itself, not its
+  dependencies. `ponytail:` no hash pinning; add `pip --require-hashes` or
+  an npm lockfile if users need it.
+- Whatever the server returns goes to the agent and can steer it, like any
+  file in the project.
+- Servers that download themselves at start (`npx -y`, `uvx`) don't work in
+  the box; install the package instead.
+- A server can read every secret passed into the box, as the agent can.
+
+**Safety rules.** None weakened:
+- 2: a new config has no servers.
+- 4: the build context is still `.coopedup/generated/` only.
+- 5: `managed-mcp.json` is root-owned and read-only.
+- 12a: `.mcp.json` stays locked.
+- 13: secrets go in by name only.
+
+**Step 2, the page.** An "MCP servers" part on "Your box":
+- a list with **Remove**, and an **Add** form (name, npm or PyPI, package and
+  version, command, secrets from the existing list, websites)
+- the limits above in plain words, next to the form
+- Review lists the servers and their websites
+- the picture shows each server inside the box, with its websites as lines
+  labelled with its name
+
+Browser test: add a server, review, save; the config holds it.
+
+**Tests**
+- Unit (step 1):
+  - the validator: good and bad specs, names, duplicates, a secret missing
+    from `secrets.env`, `example.com` in `domains`, a `/` in the command
+  - golden files with one npm and one pip server; the golden case without
+    servers gains the empty `managed-mcp.json`
+  - managed settings with and without servers (`mcp__*` present or absent)
+- Integration (the user runs it):
+  - a box with one small pinned npm server: `claude mcp list` shows it, and
+    its tool is called once
+  - a server in the project's `.mcp.json` doesn't load
+  - a box with no servers lists none
+
+  The test server is chosen when coding; candidate:
+  `@modelcontextprotocol/server-filesystem` at a fixed version.
+
 ### Phase 6: Codex
 - Agent profile: required domains, config location, login volume, how to
   turn off its own internal sandbox when it already runs inside ours, and
@@ -812,9 +964,15 @@ dependency**: several of these need TLS or proxy code.
   (they may not). The same "check before coding" rule applies to every
   platform detail.
 
-#### Phase 17: MCP servers (two kinds only)
-- Adds the two kinds allowed by 3.7: local servers inside the box, and
-  remote servers with a token limited to this project. Nothing else.
+#### Phase 17: Remote MCP servers
+- Local servers inside the box were split off as Phase 17a (done before
+  Phase 6). This phase adds the other kind allowed by 3.7: remote servers
+  with a token limited to this project. Nothing else. Reuse 17a's
+  mechanism (`managed-mcp.json`, servers typed into coopedup rather than
+  read from `.mcp.json`) and rethink the points below against it; note
+  that `managedMcpServers` can't expand `${VAR}`, so a token from a secret
+  needs `managed-mcp.json` plus a `serverUrl` allowlist entry (docs page in
+  17a).
 - Config: an `mcp.servers` list (a config format change: ask first).
   Every server starts off.
 - The GUI lists the servers in the project's `.mcp.json`, reading **only**

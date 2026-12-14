@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from coopedup.config import Config, PathRule
+from coopedup.config import Config, McpServer, PathRule
 from coopedup.generator import (
     GenerateError,
     check_writable,
@@ -28,6 +28,23 @@ REFERENCE = Config(
     ),
     allow=("pypi.org", "files.pythonhosted.org"),
     secret_env=("GH_TOKEN",),
+)
+
+
+# One server from each source (plan Phase 17a)
+WITH_MCP = Config(
+    secret_env=("FILES_TOKEN",),
+    mcp_servers=(
+        McpServer(
+            "files",
+            "npm",
+            "@modelcontextprotocol/server-filesystem@2.4.3",
+            ("mcp-server-filesystem", "/workspace"),
+            ("FILES_TOKEN",),
+            ("api.files.dev",),
+        ),
+        McpServer("py_tool", "pip", "some-mcp==1.0.2", ("some-mcp", "--quiet")),
+    ),
 )
 
 
@@ -69,6 +86,74 @@ class GeneratorTest(unittest.TestCase):
         self.assertIn("WebSearch", deny)
         self.assertEqual(managed["allowedMcpServers"], [])
         self.assertTrue(managed["disableClaudeAiConnectors"])
+
+    def test_no_mcp_server_loads_by_default(self) -> None:
+        files = generate(Config(), None, None)
+        mcp = json.loads(files[".coopedup/generated/managed-mcp.json"])
+        self.assertEqual(mcp, {"mcpServers": {}})  # exclusive control, nothing in it
+        self.assertIn("# MCP servers: none\n", files[".coopedup/generated/Dockerfile"])
+
+    def test_mcp_servers_installed_and_only_they_load(self) -> None:
+        files = generate(WITH_MCP, None, None)
+        mcp = json.loads(files[".coopedup/generated/managed-mcp.json"])
+        self.assertEqual(
+            mcp["mcpServers"]["files"],
+            {
+                "type": "stdio",
+                "command": "/usr/local/bin/mcp-server-filesystem",
+                "args": ["/workspace"],
+                "env": {"FILES_TOKEN": "${FILES_TOKEN}"},  # rule 13: never the value
+            },
+        )
+        self.assertEqual(
+            mcp["mcpServers"]["py_tool"]["command"],
+            "/opt/coopedup-mcp/py_tool/bin/some-mcp",
+        )
+        managed = json.loads(files[".coopedup/generated/managed-settings.json"])
+        self.assertEqual(
+            managed["allowedMcpServers"],
+            [
+                {
+                    "serverCommand": [
+                        "/usr/local/bin/mcp-server-filesystem",
+                        "/workspace",
+                    ]
+                },
+                {
+                    "serverCommand": [
+                        "/opt/coopedup-mcp/py_tool/bin/some-mcp",
+                        "--quiet",
+                    ]
+                },
+            ],
+        )
+        self.assertNotIn("mcp__*", managed["permissions"]["deny"])  # would block them
+        self.assertTrue(managed["allowManagedMcpServersOnly"])
+        self.assertTrue(managed["disableClaudeAiConnectors"])
+        docker = files[".coopedup/generated/Dockerfile"]
+        self.assertIn(
+            "RUN npm install -g --engine-strict"
+            ' "@modelcontextprotocol/server-filesystem@2.4.3" \\\n'
+            " && npm cache clean --force \\\n"
+            ' && test -x "/usr/local/bin/mcp-server-filesystem"\n',
+            docker,
+        )
+        self.assertIn(
+            'RUN python3 -m venv "/opt/coopedup-mcp/py_tool" \\\n'
+            ' && "/opt/coopedup-mcp/py_tool/bin/pip" install --no-cache-dir'
+            ' "some-mcp==1.0.2" \\\n'
+            ' && test -x "/opt/coopedup-mcp/py_tool/bin/some-mcp"\n',
+            docker,
+        )
+        self.assertNotIn("# MCP servers: none", docker)
+        # installed before the settings are copied in, so a settings change
+        # doesn't reinstall them
+        self.assertLess(docker.index("@modelcontextprotocol"), docker.index("COPY"))
+        domains = files[".coopedup/generated/allowed-domains.txt"]
+        self.assertIn("api.files.dev\n", domains)
+        readme = files[".coopedup/README.md"]
+        self.assertIn("api.files.dev (for the MCP server files)", readme)
+        self.assertIn("**py_tool**: `some-mcp==1.0.2` from PyPI", readme)
 
     def test_server_side_tools_switch(self) -> None:
         config = Config(server_side_tools=True)

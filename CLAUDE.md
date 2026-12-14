@@ -10,7 +10,8 @@ the user chose. `PLAN-coopedup.md` is the design and the source of truth: read
 it before a phase, and especially **section 4 (safety rules 1–13)**, which the
 code must never break. Work one phase at a time (section 6); `CHANGELOG.md`
 says which phases are done. The MVP (Phases 0–5b) is done; next in the plan
-are Phase 6 (Codex) onwards. Ideas with no phase yet (speed limits, ideas
+are Phase 17a (MCP servers inside the box, moved ahead), then Phase 6
+(Codex) onwards. Ideas with no phase yet (speed limits, ideas
 from agentbox/agentcage) are listed at the end of section 6.
 
 `reference/` (gitignored, local only) holds the user's verified

@@ -4,7 +4,9 @@
 # Build context: .coopedup/generated/ ONLY. Never the project root, which
 # would copy your files into the image.
 
-FROM node:20-bookworm-slim
+# Node 24: a supported version (Node 20 reached end of life in April 2026),
+# and current MCP servers need it.
+FROM node:24-bookworm-slim
 
 # Pin a Claude Code version for reproducible builds, e.g.
 # --build-arg CLAUDE_CODE_VERSION=2.1.0
@@ -22,20 +24,25 @@ RUN apt-get update \
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
  && npm cache clean --force
 
+# MCP servers from config.json, installed as root at a fixed version. A
+# server whose program is missing fails the build.
+# MCP servers: none
+
 # Scripts, allowlist and agent settings are owned by root, so nothing the
 # agent (uid 1000) runs can change them.
 COPY entrypoint.sh init-firewall.sh verify-masks.sh coopedup-hook /usr/local/bin/
 COPY monitor.py /usr/local/bin/coopedup-monitor
 COPY allowed-domains.txt masked-paths.txt /usr/local/etc/coopedup/
-COPY managed-settings.json /etc/claude-code/managed-settings.json
+COPY managed-settings.json managed-mcp.json /etc/claude-code/
 RUN chown root:root /usr/local/bin/entrypoint.sh /usr/local/bin/init-firewall.sh \
       /usr/local/bin/verify-masks.sh /usr/local/bin/coopedup-monitor \
       /usr/local/bin/coopedup-hook /usr/local/etc/coopedup/* \
-      /etc/claude-code/managed-settings.json \
+      /etc/claude-code/managed-settings.json /etc/claude-code/managed-mcp.json \
  && chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/init-firewall.sh \
       /usr/local/bin/verify-masks.sh /usr/local/bin/coopedup-monitor \
       /usr/local/bin/coopedup-hook \
- && chmod 0644 /usr/local/etc/coopedup/* /etc/claude-code/managed-settings.json
+ && chmod 0644 /usr/local/etc/coopedup/* /etc/claude-code/managed-settings.json \
+      /etc/claude-code/managed-mcp.json
 
 # Avoid git "dubious ownership" errors on the mounted project
 RUN git config --system --add safe.directory /workspace

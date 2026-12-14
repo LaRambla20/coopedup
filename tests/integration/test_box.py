@@ -17,7 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 from coopedup import known
-from coopedup.config import Config, PathRule
+from coopedup.config import Config, McpServer, PathRule
 from coopedup.generator import project_files
 from coopedup.patterns import build_plan
 from coopedup.runner import login_volume, project_id, state_dir
@@ -90,12 +90,16 @@ def tearDownModule() -> None:
         raise RuntimeError("test leftovers in Docker:\n" + "\n".join(left))
 
 
-def make_project(base: Path, config: Config) -> Path:
+def make_project(
+    base: Path, config: Config, extra: dict[str, str] | None = None
+) -> Path:
     root = make_reference_project(base)
     CREATED.append(root)  # same path the CLI gets, so the same project id
     subprocess.run(["git", "init", "-q", str(root)], check=True)  # makes .git/hooks
     (root / ".vscode").mkdir()
     (root / ".vscode/tasks.json").write_text("{}\n")
+    for rel, content in (extra or {}).items():
+        (root / rel).write_text(content)
     (root / ".coopedup").mkdir()
     (root / ".coopedup/config.json").write_text(config.to_json())
     for rel, content in project_files(root).items():
@@ -216,6 +220,58 @@ check new-top-level-file   touch /workspace/new-file
         # The whole project is in the box: new top-level files are kept.
         self.assertTrue((root / "new-file").exists(), "new top-level file was lost")
 
+    def test_mcp_server_in_the_box(self) -> None:
+        # Plan 17a: the configured server loads; one in the project's .mcp.json
+        # doesn't, and the agent can't add one.
+        sneaky = {"mcpServers": {"sneaky": {"command": "sh", "args": ["-c", "true"]}}}
+        root = make_project(
+            self.base,
+            Config(mode="open", mcp_servers=(FILES_SERVER,)),
+            {".mcp.json": json.dumps(sneaky)},
+        )
+        checks = (
+            TRUST_WORKSPACE
+            + r"""
+check mcp-file-read-only   sh -c '! touch /etc/claude-code/managed-mcp.json'
+check mcp-installed        test -x /usr/local/bin/mcp-server-filesystem
+check mcp-files-connected  sh -c 'claude mcp list 2>&1 | grep -q "^files: .*Connected"'
+check mcp-sneaky-ignored   sh -c '! claude mcp list 2>&1 | grep -q sneaky'
+check mcp-add-refused      sh -c '! claude mcp add extra -- sh -c true'
+"""
+        )
+        after = "claude mcp list 2>&1 | sed 's/^/MCP-LIST /'\n"  # for the record
+        result = box(root, checks, after)
+        self.assert_checks(result, 18 + 5)
+
+
+# As if the user had answered Claude Code's trust question for /workspace
+# once (test boxes only; coopedup never does this for the user). Claude Code
+# starts a project's MCP servers only in a trusted folder, and keeps trust in
+# its global config: projects["<repo root>"].hasTrustDialogAccepted
+# (https://code.claude.com/docs/en/permissions#what-runs-before-you-trust-a-folder,
+# checked 2026-12-14). Written to both places that file can be (with and
+# without CLAUDE_CONFIG_DIR), keeping what's there.
+TRUST_WORKSPACE = r"""
+python3 -c '
+import json, pathlib
+for p in ("/home/node/.claude/.claude.json", "/home/node/.claude.json"):
+    path = pathlib.Path(p)
+    data = json.loads(path.read_text()) if path.exists() else {}
+    project = data.setdefault("projects", {}).setdefault("/workspace", {})
+    project["hasTrustDialogAccepted"] = True
+    path.write_text(json.dumps(data))
+'
+"""
+
+
+# A small, real MCP server from npm at a fixed version (checked 2026-12-14)
+FILES_SERVER = McpServer(
+    "files",
+    "npm",
+    "@modelcontextprotocol/server-filesystem@2.4.3",
+    ("mcp-server-filesystem", "/workspace"),
+)
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -232,8 +288,11 @@ class VerifyTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def verify(self, config: Config) -> None:
+    def verify(self, config: Config, trusted: bool = False) -> None:
         root = make_project(self.base, config)
+        if trusted:  # kept in the project's login volume, which verify uses too
+            done = box(root, TRUST_WORKSPACE)
+            self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         result = subprocess.run(
             [
                 sys.executable,
@@ -253,7 +312,10 @@ class VerifyTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, output)
         self.assertIn("✅ canary not found anywhere in the box", output)
         self.assertIn("✅ the tripwire catches a planted .git/hooks", output)
-        self.assertIn("All checks passed.", output)
+        self.assertIn("All checks passed.", output)  # and none skipped
+        self.assertRegex(output, "✅ (no MCP server loads|only your MCP servers load)")
+        if config.mcp_servers:
+            self.assertIn("✅ your MCP servers start: files", output)
         leftovers = list(self.base.rglob("coopedup-canary-*")) + list(
             self.base.rglob(".coopedup-probe-*")
         )
@@ -282,6 +344,16 @@ class VerifyTest(unittest.TestCase):
                     PathRule("results", "scratch"),
                 ),
             )
+        )
+
+    def test_with_an_mcp_server(self) -> None:
+        self.verify(
+            Config(
+                mode="sealed",
+                paths=(PathRule("src", "read-write"),),
+                mcp_servers=(FILES_SERVER,),
+            ),
+            trusted=True,
         )
 
 

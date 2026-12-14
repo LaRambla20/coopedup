@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from coopedup import known
-from coopedup.config import Config, PathRule
+from coopedup.config import Config, McpServer, PathRule
 from coopedup.patterns import build_plan
 from coopedup.verify import (
     CANARY_PREFIX,
@@ -18,6 +18,7 @@ from coopedup.verify import (
     git_history,
     grep_result,
     hard_links,
+    mcp_check,
     parse,
     remove_canaries,
     verify,
@@ -145,6 +146,64 @@ class ScriptTest(unittest.TestCase):
             [(r.name, r.status) for r in results], [("a b", "pass"), ("c", "fail")]
         )
         self.assertEqual((code, leaks), (1, ["/x"]))
+        results, _, _ = parse("SKIP d e -- why\n")
+        self.assertEqual(
+            [(r.name, r.status, r.detail) for r in results], [("d e", "skipped", "why")]
+        )
+
+
+class McpCheckTest(unittest.TestCase):
+    """The in-box check reads `claude mcp list`; a fake claude prints it here."""
+
+    FILES = Config(mcp_servers=(McpServer("files", "npm", "a@1.0.0", ("a",)),))
+    LISTED = "Checking MCP server health…\n\nfiles: /usr/local/bin/a - ✓ Connected\n"
+
+    def run_check(self, config: Config, output: str, code: int = 0) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "out.txt").write_text(output)
+            fake = Path(tmp) / "claude"
+            fake.write_text(f"#!/bin/sh\ncat {tmp}/out.txt\nexit {code}\n")
+            fake.chmod(0o755)
+            env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"}
+            done = subprocess.run(
+                ["bash", "-c", mcp_check(config)],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=True,
+            )
+        results, _, _ = parse(done.stdout)
+        return [r.status for r in results]
+
+    def test_exactly_the_configured_servers_connected(self) -> None:
+        self.assertEqual(self.run_check(self.FILES, self.LISTED), ["pass", "pass"])
+
+    def test_a_server_that_doesnt_start(self) -> None:
+        failed = self.LISTED.replace("✓ Connected", "✘ Failed to connect")
+        self.assertEqual(self.run_check(self.FILES, failed), ["pass", "fail"])
+
+    def test_an_extra_server_fails(self) -> None:
+        extra = self.LISTED + "other: /x - ✓ Connected\n"
+        self.assertEqual(self.run_check(self.FILES, extra), ["fail", "pass"])
+
+    def test_untrusted_folder_is_skipped_never_passed(self) -> None:
+        # Seen on a real box, 2026-12-14
+        untrusted = (
+            "files: /usr/local/bin/a - - Not checked "
+            "(folder not trusted; run `claude` here)\n"
+        )
+        self.assertEqual(self.run_check(self.FILES, untrusted), ["pass", "skipped"])
+
+    def test_no_servers(self) -> None:
+        self.assertEqual(
+            self.run_check(Config(), "No MCP servers configured.\n"), ["pass"]
+        )
+        sneaked = "files: /x - ✓ Connected\n"
+        self.assertEqual(self.run_check(Config(), sneaked), ["fail"])
+
+    def test_claude_failing_is_skipped_never_passed(self) -> None:
+        self.assertEqual(self.run_check(Config(), "", code=1), ["skipped"])
+        self.assertEqual(self.run_check(self.FILES, "", code=1), ["skipped", "skipped"])
 
 
 class NewItemsTest(unittest.TestCase):

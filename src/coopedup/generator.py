@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from coopedup.assets import read_asset
-from coopedup.config import CONFIG_PATH, Config, load_config
+from coopedup.config import CONFIG_PATH, Config, McpServer, load_config
 
 GENERATED = ".coopedup/generated"
 HEADER = (
@@ -36,6 +36,10 @@ REPORT_HOOK = [
         ],
     }
 ]
+# MCP servers (plan Phase 17a): the Dockerfile template's line that the
+# install steps replace, and where pip servers get their own venv.
+MCP_MARKER = "# MCP servers: none\n"
+MCP_VENVS = "/opt/coopedup-mcp"
 GITATTRIBUTES_LINE = ".coopedup/** text eol=lf"
 # Rule 8: the only places coopedup may write in the user's project.
 WRITABLE = (".coopedup/", ".claude/settings.json", ".gitattributes")
@@ -95,7 +99,9 @@ def generate(
         + "# Hidden patterns, used for the git history check.\n"
         + _lines(hidden_patterns(config))
     )
+    files[f"{GENERATED}/Dockerfile"] = dockerfile(config)
     files[f"{GENERATED}/managed-settings.json"] = _json(managed_settings(config))
+    files[f"{GENERATED}/managed-mcp.json"] = _json(managed_mcp(config))
     files[".coopedup/README.md"] = readme(config)
     files[".claude/settings.json"] = merge_settings(
         existing_settings, project_deny_rules(config)
@@ -131,6 +137,64 @@ def project_deny_rules(config: Config) -> list[str]:
     return _deny_rules(config, "/")
 
 
+def mcp_command(server: McpServer) -> list[str]:
+    """The server's command, with the program as an absolute path in the box.
+    npm installs programs into node's global bin; pip into the server's venv."""
+    program, *args = server.command
+    folder = (
+        "/usr/local/bin" if server.source == "npm" else f"{MCP_VENVS}/{server.name}/bin"
+    )
+    return [f"{folder}/{program}", *args]
+
+
+def dockerfile(config: Config) -> str:
+    """The Dockerfile template, with one install step per MCP server.
+
+    The package specs and names passed config.py's strict checks, so they
+    can't break out of the double quotes."""
+    template = read_asset("templates/Dockerfile")
+    if MCP_MARKER not in template:
+        raise GenerateError("the Dockerfile template lost its MCP servers line")
+    steps = []
+    for server in config.mcp_servers:
+        program = mcp_command(server)[0]
+        if server.source == "npm":
+            install = (
+                f'npm install -g --engine-strict "{server.package}" \\\n'
+                " && npm cache clean --force"
+            )
+        else:
+            venv = f"{MCP_VENVS}/{server.name}"
+            install = (
+                f'python3 -m venv "{venv}" \\\n'
+                f' && "{venv}/bin/pip" install --no-cache-dir "{server.package}"'
+            )
+        steps.append(
+            f'# MCP server {server.name}\nRUN {install} \\\n && test -x "{program}"\n'
+        )
+    return template.replace(MCP_MARKER, "".join(steps) or MCP_MARKER)
+
+
+def managed_mcp(config: Config) -> dict[str, object]:
+    """/etc/claude-code/managed-mcp.json: only these servers load (plan 17a).
+
+    Checked against https://code.claude.com/docs/en/managed-mcp on 2026-12-14:
+    the file takes exclusive control (servers in .mcp.json, ~/.claude.json,
+    plugins, --mcp-config and claude.ai connectors don't load); it uses the
+    .mcp.json format; ${VAR} in "env" expands from Claude's environment, so
+    secret values never appear in the file (rule 13). Written even with no
+    servers: an empty map disables MCP.
+    """
+    servers: dict[str, object] = {}
+    for server in config.mcp_servers:
+        program, *args = mcp_command(server)
+        entry: dict[str, object] = {"type": "stdio", "command": program, "args": args}
+        if server.env:
+            entry["env"] = {n: f"${{{n}}}" for n in server.env}
+        servers[server.name] = entry
+    return {"mcpServers": servers}
+
+
 def managed_settings(config: Config) -> dict[str, object]:
     """Root-owned settings the agent can't change (plan 3.3 and 3.7).
 
@@ -141,20 +205,31 @@ def managed_settings(config: Config) -> dict[str, object]:
     - "mcp__*" denies every MCP tool; allowManagedMcpServersOnly with an empty
       allowedMcpServers admits no MCP server; disableClaudeAiConnectors turns
       off claude.ai connectors
+    - with MCP servers in the config (https://code.claude.com/docs/en/managed-mcp,
+      checked 2026-12-14): allowedMcpServers gets each one's exact command
+      ("serverCommand" matches command and arguments exactly), a second
+      lock next to managed-mcp.json; "mcp__*" goes, since deny beats allow
     - claudeMd (managed settings only) loads before any other CLAUDE.md:
       https://code.claude.com/docs/en/memory (checked 2026-12-03). It is
       advice; the mounts and the firewall do the hiding and blocking.
     """
     return {
         "claudeMd": read_asset("templates/agent-notes.md"),
-        "permissions": {"deny": [*_deny_rules(config, "//workspace/"), "mcp__*"]},
+        "permissions": {
+            "deny": [
+                *_deny_rules(config, "//workspace/"),
+                *([] if config.mcp_servers else ["mcp__*"]),
+            ]
+        },
         "allowManagedHooksOnly": True,
         "hooks": {
             event: REPORT_HOOK
             for event in ("PreToolUse", "PostToolUse", "PostToolUseFailure")
         },
         "allowManagedMcpServersOnly": True,
-        "allowedMcpServers": [],
+        "allowedMcpServers": [
+            {"serverCommand": mcp_command(s)} for s in config.mcp_servers
+        ],
         "disableClaudeAiConnectors": True,
     }
 
@@ -186,6 +261,23 @@ def readme(config: Config) -> str:
         "- nothing listed"
     ]
     secrets = [f"- `{n}`" for n in config.secret_env] or ["- none"]
+    servers = [
+        f"- **{s.name}**: `{s.package}` from {'npm' if s.source == 'npm' else 'PyPI'}, "
+        f"started as `{' '.join(s.command)}`"
+        + (f"; websites: {', '.join(s.domains)}" if s.domains else "")
+        + (f"; secrets: {', '.join(f'`{n}`' for n in s.env)}" if s.env else "")
+        for s in config.mcp_servers
+    ]
+    if servers:
+        servers += [
+            "",
+            "Each server is installed when the box is built, at the version "
+            "above, and only these load. It sees only what the agent sees. The "
+            "download happens outside the firewall, and only the package's own "
+            "version is fixed, not the packages it needs.",
+        ]
+    else:
+        servers = ["None: no MCP server loads in the box."]
     web = (
         "allowed. They run on the provider's servers, where your firewall "
         "can't block them."
@@ -221,11 +313,7 @@ def readme(config: Config) -> str:
             "",
             "## Websites the agent can reach (HTTPS only)",
             "",
-            *[
-                f"- {d}"
-                + (" (needed for the agent to work)" if d not in config.allow else "")
-                for d in config.domains
-            ],
+            *[f"- {d}{_why(config, d)}" for d in config.domains],
             "",
             "Any other name the agent looks up gets a dead-end address, so "
             "nothing can be sent out through name lookups either.",
@@ -237,6 +325,10 @@ def readme(config: Config) -> str:
             *secrets,
             "",
             "The agent can read every secret passed in.",
+            "",
+            "## MCP servers in the box",
+            "",
+            *servers,
             "",
             "## Known limits",
             "",
@@ -251,6 +343,15 @@ def readme(config: Config) -> str:
             "",
         ]
     )
+
+
+def _why(config: Config, domain: str) -> str:
+    if domain in config.allow:
+        return ""
+    users = [s.name for s in config.mcp_servers if domain in s.domains]
+    if users:
+        return f" (for the MCP server {', '.join(users)})"
+    return " (needed for the agent to work)"
 
 
 def _lines(items: list[str] | tuple[str, ...]) -> str:

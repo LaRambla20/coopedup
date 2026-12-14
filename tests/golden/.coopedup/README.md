@@ -35,6 +35,10 @@ Web search and web fetch: blocked (they run on the provider's servers, out of yo
 
 The agent can read every secret passed in.
 
+## MCP servers in the box
+
+None: no MCP server loads in the box.
+
 ## Known limits
 
 - Files that were ever committed stay in git history. A hidden path can still be read from `.git` if `.git` is in the box.

@@ -1,5 +1,25 @@
 # Changelog
 
+## Phase 17a, step 1: MCP servers inside the box
+
+- A new optional `mcp.servers` list in the config: MCP servers installed in
+  the box when it's built, from npm or PyPI at an exact version. Each one runs
+  as the agent does, and its websites join the allowed list. Secrets reach it
+  by name only. The page doesn't show them yet (step 2).
+- Only the listed servers load: coopedup writes Claude Code's
+  `managed-mcp.json` into the box. Servers in the project's `.mcp.json`, on
+  your computer, or added by the agent don't load. With no servers listed the
+  file is empty, a stronger lock than before. Run `coopedup generate` once in
+  projects already set up; the next run rebuilds the box.
+- `verify` asks Claude Code which MCP servers load, and expects exactly the
+  listed ones. Before, it only checked the settings file. A second line checks
+  that they start; it's skipped until you've started the agent once and
+  answered Claude Code's "trust this folder?" question.
+- The box is built on Node 24 instead of Node 20, which stopped getting
+  security fixes in April 2026 (current MCP servers need it too). Each box
+  rebuilds once. An npm server that needs a newer Node stops the build with
+  a message, instead of failing when it starts.
+
 ## After Phase 5b: example.com can't be allowed
 
 - `example.com` and its subdomains are refused in `network.allow`, with the

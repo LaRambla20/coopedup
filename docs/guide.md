@@ -160,8 +160,58 @@ HTTPS. Write names without `https://` (`pypi.org`). Subdomains are separate
 names: add each one you need. Every site you add is a place data could go.
 
 **Web search and web fetch** run on the provider's servers, where your
-firewall can't see them. They are off unless you turn them on. MCP servers and
-claude.ai connectors are always off.
+firewall can't see them. They are off unless you turn them on. claude.ai
+connectors are always off.
+
+### MCP servers
+
+An MCP server gives the agent extra tools. Only servers **installed inside the
+box** can run there, and only the ones you list in the config (the page will
+get this later; for now, edit the config file). A server listed in the
+project's `.mcp.json`, one set up on your computer, or one the agent tries to
+add doesn't load. A server running *on your computer* can never be reached
+from the box.
+
+```json
+"mcp": {
+  "servers": [
+    {
+      "name": "files",
+      "install": { "npm": "@modelcontextprotocol/server-filesystem@2.4.3" },
+      "command": ["mcp-server-filesystem", "/workspace"],
+      "env": [],
+      "domains": []
+    }
+  ]
+}
+```
+
+- `install`: the package, from `npm` or `pip` (PyPI), with its **exact
+  version**: `name@1.2.3` for npm, `name==1.2.3` for pip.
+- `command`: the program the package installs, without a folder, then its
+  arguments. The project is at `/workspace` in the box.
+- `env`: names of secrets the server needs. Each one must also be in
+  `secrets.env`.
+- `domains`: websites the server needs, added to the box's list.
+
+Then run `coopedup generate`; the next `run` rebuilds the box with the server
+in it. To turn a server off, remove it from the list. Claude Code starts the
+servers only after you answer its "trust this folder?" question, the first
+time you start the agent in the box, and asks you before it uses a server's
+tool, as it does for other tools.
+
+What to know:
+
+- The server runs as the agent does: it sees only what the agent sees and
+  reaches only the allowed websites. It can read every secret passed in.
+- The package is downloaded when the box is built, **outside the firewall**.
+  Only its own version is fixed, not the packages it needs. Pick servers you
+  trust.
+- What a server answers goes to the agent and can steer it, like any file.
+- Servers that download themselves when they start (`npx -y …`, `uvx …`)
+  don't work in the box. List the package instead.
+- The box runs Node 24. An npm server that needs a newer one stops the build,
+  with npm's message saying so.
 
 ### Secrets
 
@@ -405,8 +455,11 @@ Runs one command in the box, without the agent or a live page. For pipes and
 
 Plants a random test string in every hidden and scratch folder, searches the
 whole box for it, and tries to escape: writing to locked files, reaching
-blocked websites, getting admin rights. Also checks git history and hard
-links. Each line is ✅ passed, ❌ failed, ⚠️ worth a look or ⏭️ skipped. Ends
+blocked websites, getting admin rights. Asks Claude Code which MCP servers
+load, and expects exactly the ones in the config. Whether they *start* is
+checked only after you've started the agent once in the box and answered its
+"trust this folder?" question; until then that line is ⏭️ skipped. Also checks git history and
+hard links. Each line is ✅ passed, ❌ failed, ⚠️ worth a look or ⏭️ skipped. Ends
 with code 1 if anything failed. If you don't type `write`, the search is
 skipped and the rest still runs. It's also skipped when you have no hidden or
 scratch folder to plant a string in; hidden files still get their own line, and
@@ -422,7 +475,7 @@ your terminal, like `run`.
 ## The config file
 
 `.coopedup/config.json`. The page writes it for you; you can also edit it and
-run `coopedup generate`. All keys are required, except `note`.
+run `coopedup generate`. All keys are required, except `note` and `mcp`.
 
 ```json
 {
@@ -449,6 +502,7 @@ run `coopedup generate`. All keys are required, except `note`.
 | `network.serverSideTools` | `true` allows web search and web fetch |
 | `secrets.env` | variable names |
 | `secrets.files` | must be `[]` for now |
+| `mcp.servers` | optional: MCP servers installed in the box, each with `name`, `install`, `command`, `env`, `domains` ([MCP servers](#mcp-servers)) |
 
 ## Where coopedup keeps things
 
@@ -507,6 +561,8 @@ coopedup doesn't start the box if anything looks wrong.
 - **The instructions to the agent** are advice. It may still suggest running
   a script on hidden data: read "Working with hidden data" first.
 - **The agent's own logs** contain whatever it read.
+- **MCP servers are downloaded outside the firewall** when the box is built,
+  and only their own version is fixed.
 - **Direct connections** to a blocked IP address, with no name, are blocked
   but not shown in the live view.
 - **Linux and Claude Code only**, for now.
