@@ -9,8 +9,8 @@ later) in a Docker container that can only see the paths and reach the domains
 the user chose. `PLAN-coopedup.md` is the design and the source of truth: read
 it before a phase, and especially **section 4 (safety rules 1–13)**, which the
 code must never break. Work one phase at a time (section 6); `CHANGELOG.md`
-says which phases are done. The MVP (Phases 0–5b) is done; next in the plan
-are Phase 17a (MCP servers inside the box, moved ahead), then Phase 6
+says which phases are done. The MVP (Phases 0–5b) and Phase 17a (MCP
+servers inside the box, moved ahead) are done; next in the plan is Phase 6
 (Codex) onwards. Ideas with no phase yet (speed limits, ideas
 from agentbox/agentcage) are listed at the end of section 6.
 
@@ -41,7 +41,7 @@ That includes `coopedup run`, `exec` and `verify` (they start boxes) and
 Ask the user to run `make test-integration` in their own terminal and paste
 the output. Those tests are skipped unless `COOPEDUP_INTEGRATION=1`. The
 output is long; ask for the filtered version:
-`make test-integration 2>&1 | grep -E "ERROR|FAIL|rror:|entrypoint|live-view|^Ran|^OK" | head -40`
+`make test-integration 2>&1 | grep -E "ERROR|FAIL|rror:|entrypoint|live-view|MCP-LIST|skipped|^Ran|^OK" | head -60`
 
 After a change to the page, run `make test-browser`. Ask before starting the
 user's Chromium (a snap). It runs with its sandbox on; don't install another.
@@ -58,7 +58,8 @@ page only carry decisions out or display them.
   (no jsonschema, by the user's choice). `schema/config.v1.json` is for
   editors only; `tests/test_config.py` keeps the two in sync. The agent's
   required domains are added by code, so `network.allow` holds extras only.
-  Secrets are stored by name only.
+  Secrets are stored by name only. `mcp.servers` is optional and left out of
+  `to_dict()` when empty, so existing configs don't change.
 - `patterns.py`: the core. `expand()` matches `*`/`**` patterns against the
   real tree at every run, never following symlinks. `build_plan()` turns
   config + tree into the mount list (the precedence rules are in its module
@@ -83,6 +84,9 @@ page only carry decisions out or display them.
   `claudeMd`; a test keeps the copy in `docs/guide.md` the same),
   `.coopedup/README.md`, a merge into `.claude/settings.json`,
   `.gitattributes`. It may write only the paths in `WRITABLE` (rule 8).
+  MCP servers: an install step per server replaces the Dockerfile
+  template's `# MCP servers: none` line, and `managed-mcp.json` (always
+  written, empty map when none) is the only list Claude Code loads.
   `project_files()` computes everything in memory, so callers can diff before
   writing.
 - `runner.py`: `prepare()` runs every fail-closed check (stale generated
@@ -110,7 +114,8 @@ page only carry decisions out or display them.
 - `verify.py`: canaries in hidden/scratch folders (with consent, always
   removed, cleanup record for crashes), a full-box `grep` as uid 1000 in exec
   mode (never through the agent), escape checks, host-side git-history and
-  hard-link checks.
+  hard-link checks. `mcp_check()` reads `claude mcp list` in the box; its
+  unit test fakes `claude` with a script on `PATH`.
 - `gui.py` + `web/`: a stdlib `ThreadingHTTPServer` on 127.0.0.1, random
   port, token, Host/Origin checks, no CORS, strict CSP (rule 6). Live and
   past sessions stream over Server-Sent Events (`/api/events`; the token is
@@ -126,9 +131,10 @@ page only carry decisions out or display them.
   `importlib` (`tests/test_live.py`). After any template change run
   `make golden` (`tests/golden/` is excluded from ruff). Template changes
   also change the image tag, so the next run rebuilds the image.
-- Stopping a background `coopedup gui`: use `pkill -f '[c]oopedup gui'`, as its
-  own command. Without the brackets it matches itself and kills the shell
-  running it (exit 144). It stops every one, so check the user has none open.
+- `pkill -f`/`pgrep -f` match their own shell's command line: bracket the
+  first letter (`pkill -f '[c]oopedup gui'`) or the shell kills itself
+  (exit 144). `pkill -f '[c]oopedup gui'` stops every page, so check the
+  user has none open.
 - `web/`: the CSP (`default-src 'self'`) blocks inline scripts and style
   attributes; set styles from JS (`el.style`). A CSS `fill:` rule beats an
   SVG element's `fill` attribute, so don't put colours in CSS rules that
@@ -143,6 +149,11 @@ page only carry decisions out or display them.
   it, and by button names and headings. Only the answer to the latest
   `/api/preview` counts (`asked`). The picture is drawn as wide as its card
   (`fitPicture`), so don't assume 640: check it at several window widths.
+  To screenshot: a `PageCase` subclass in the scratchpad that drives
+  Playwright (`chromium_sandbox=True`) at 390, 820 and 1440 px, run with
+  `PYTHONPATH=. uv run python <script>` (not `-I`: it hides `tests`). The
+  sticky `.actions` bar shows up inside element screenshots; that's the
+  tool, not the page. Ask before starting Chromium.
 - The README diagram is three files (`docs/images/architecture.excalidraw`,
   `.svg`, `.png`; the README shows the PNG). Change all three, and the
   README's "How it works", together.
@@ -155,11 +166,19 @@ page only carry decisions out or display them.
   login volume with `runner.login_volume()`, never by hand: a wrong name
   fails silently and volumes pile up.
 - A check that tested nothing must say "skipped", never pass (`verify.py`).
+- Claude Code starts a project's MCP servers only after its "trust this
+  folder?" question is answered, which a fresh box hasn't. `verify` says
+  skipped for "your MCP servers start" until then; coopedup never answers
+  it for the user (only the integration tests mark their throwaway box
+  trusted, with `TRUST_WORKSPACE`).
 
 ## Rules for changes
 
 - Before using any Claude Code or Codex setting name, hook format or path,
   check the current official docs and cite the page in a code comment.
+  Long pages get cut off when fetched; the docs' search,
+  `https://code.claude.com/docs/.well-known/search?q=<words>`, returns the
+  matching sections.
 - Ask the user before adding a dependency, changing the config format, or
   weakening any rule in PLAN section 4.
 - `docs/guide.md` is the user guide. When a command, flag, config key, page

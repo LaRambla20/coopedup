@@ -418,6 +418,8 @@ An MCP server is a **door in the box**: whatever the server can do, the
 agent can do through it.
 
 **Decided by the user (2026-11-25):**
+- **Status (2026-12-14):** local servers inside the box are done (Phase
+  17a); remote servers wait for Phase 17. The MVP text below is history.
 - **MVP: no MCP servers at all.** The managed settings (3.3) deny every
   MCP server, and claude.ai connectors are turned off. **Check the docs**
   for the exact setting names (e.g. `deniedMcpServers`) and for how to turn
@@ -568,7 +570,8 @@ Turn each rule into a test where possible.
    - **Keys:** the environment variables and secret files to pass in. The
      default is none, with a warning that the agent can read anything passed
      in. Only names are stored (rule 13).
-   - **MCP servers** (3.7): one line, "none (can be added later)".
+   - **MCP servers** (3.7): the servers installed in the box, with Remove
+     and an Add form (Phase 17a).
 3. **Review.** A plain-language summary ("The agent can read and change
    `src/`, can read `docs/`, cannot see `data/`…"), then the file diff, then
    one button: Save, or "Save and start the agent" when `coopedup run` waits.
@@ -704,7 +707,7 @@ Each phase ends with passing tests and a short demo for the user.
   page when the run ends (kept in memory only).
 
 ### Phase 17a: MCP servers inside the box (before Phase 6)
-Split from Phase 17 and moved ahead of Codex by the user on 2026-12-14,
+**Done** (2026-12-14; both steps, approved by the user). Split from Phase 17 and moved ahead of Codex by the user on 2026-12-14,
 because users ask for it. Two steps, each ending with the user's OK:
 **step 1** the config, generator and `verify`; **step 2** the page.
 
@@ -830,7 +833,9 @@ never pass.
 - the limits above in plain words, next to the form
 - Review lists the servers and their websites
 - the picture shows each server inside the box, with its websites as lines
-  labelled with its name
+  labelled with its name. As built: one line inside the box naming the
+  servers (like the secrets line); their websites count in "N websites
+  allowed" and are listed per server in the card and in Review.
 
 Browser test: add a server, review, save; the config holds it.
 
@@ -839,7 +844,9 @@ Browser test: add a server, review, save; the config holds it.
   - the validator: good and bad specs, names, duplicates, a secret missing
     from `secrets.env`, `example.com` in `domains`, a `/` in the command
   - golden files with one npm and one pip server; the golden case without
-    servers gains the empty `managed-mcp.json`
+    servers gains the empty `managed-mcp.json`. As built: the case with
+    servers is checked line by line in `test_generator.py`, not as golden
+    files
   - managed settings with and without servers (`mcp__*` present or absent)
 - Integration (the user runs it):
   - a box with one small pinned npm server: `claude mcp list` shows it, and
