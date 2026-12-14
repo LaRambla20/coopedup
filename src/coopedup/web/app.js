@@ -18,6 +18,7 @@ const LOOK = {
 };
 const UNLOCKABLE = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"]; // patterns.UNLOCKABLE
 const S = {
+  mcpForm: { open: false, source: "npm", secrets: new Set() }, // the Add server form
   step: 0, data: null, config: null, preview: null, error: null,
   selected: null, open: new Set(), counts: {}, saved: null, savedConfig: null, notice: null,
   keyOpen: null, // the picture's key: open until the first save, then as left
@@ -361,7 +362,7 @@ function mainScreen() {
       h("div", { class: "card tree" }, h("h2", {}, "Project"), h("div", { role: "tree", "aria-label": "Project" }, tree())),
       h("div", {},
         h("div", { class: "card picture" }, picture(), legend()),
-        h("div", { class: "panels" }, cloudPanel(), keysPanel())),
+        h("div", { class: "panels" }, cloudPanel(), keysPanel(), mcpPanel())),
       h("div", { class: "card" }, details())),
     h("div", { class: "row actions" },
       h("button", { class: "primary", "data-key": "review", disabled: !!S.error, onclick: () => { S.step = 2; render(); } }, "Review")));
@@ -549,7 +550,8 @@ function picture() {
     : ["Out of reach: grey is hidden (the agent sees the name, never the contents);", "white is a link that leads nowhere"];
   const under = (caption.length - 1) * 15; // extra room for the caption's lines
   const step = cell.h + cell.gap;
-  const box = { x: edge, y: 104, w: width - 2 * edge, h: 64 + Math.max(Math.ceil(inside.length / cols), 2) * step + 40 };
+  const servers = mcpServers().map((x) => x.name);
+  const box = { x: edge, y: 104, w: width - 2 * edge, h: 64 + Math.max(Math.ceil(inside.length / cols), 2) * step + 40 + (servers.length ? 34 : 0) };
   const side = { x: edge, y: box.y + box.h + 20, w: box.w, h: 48 + under + Math.max(Math.ceil(outside.length / cols), 1) * step };
   const items = [];
 
@@ -591,6 +593,15 @@ function picture() {
   if (!inside.length) {
     items.push(s("text", { x: box.x + box.w / 2, y: box.y + 110, "text-anchor": "middle", class: "label-muted" },
       "Nothing is open yet: click a file or folder."));
+  }
+
+  // MCP servers, inside the box with the agent
+  if (servers.length) {
+    const line = `MCP servers: ${servers.join(", ")}`;
+    items.push(
+      s("line", { x1: box.x, y1: box.y + box.h - 68, x2: box.x + box.w, y2: box.y + box.h - 68, stroke: "#f3f4f6" }),
+      s("text", { x: box.x + pad, y: box.y + box.h - 47, class: "label-muted" },
+        line.length * 7.4 < box.w - 2 * pad ? line : `${count(servers.length, "MCP server")}`));
   }
 
   // The window's bottom line: secrets passed in
@@ -778,9 +789,75 @@ function keysPanel() {
       h("button", { onclick: () => { S.config.secrets.env = env.filter((x) => x !== n); changed(); } }, "Remove")))
       : h("p", { class: "muted" }, "None. That's the safest choice."),
     h("div", { class: "row add" }, input, h("button", { onclick: add }, "Add")),
-    h("p", { class: "muted small" }, "The agent can read every secret you pass in. Only the variable's name is saved; its value is taken from your environment when the box starts."),
-    h("h3", {}, "MCP servers"),
-    h("p", { class: "muted small" }, "None (can be added later)."));
+    h("p", { class: "muted small" }, "The agent can read every secret you pass in. Only the variable's name is saved; its value is taken from your environment when the box starts."));
+}
+
+// MCP servers installed in the box (plan Phase 17a). The page only collects
+// the fields; config.py checks them, and a problem shows in the banner.
+const SOURCES = { npm: { word: "npm", example: "some-server@1.2.3" }, pip: { word: "PyPI", example: "some-server==1.2.3" } };
+const mcpServers = () => (S.config.mcp ? S.config.mcp.servers : []);
+const serverText = (server) => {
+  const [source, pkg] = Object.entries(server.install)[0];
+  return `${pkg} from ${SOURCES[source] ? SOURCES[source].word : source}`;
+};
+
+function removeServer(name) {
+  S.config.mcp.servers = mcpServers().filter((x) => x.name !== name);
+  if (!S.config.mcp.servers.length) delete S.config.mcp; // as the saved config has it
+  changed();
+}
+
+function mcpPanel() {
+  const form = S.mcpForm;
+  const field = (label, key, placeholder) => h("label", { class: "field" }, h("span", { class: "small" }, label),
+    h("input", { type: "text", placeholder, "aria-label": label, "data-key": key }));
+  const name = field("Server name", "mcp:name", "files");
+  const pkg = field("Package and exact version", "mcp:package", SOURCES[form.source].example);
+  const command = field("Command and its arguments", "mcp:command", "some-server /workspace");
+  const sites = field("Websites it needs (optional)", "mcp:sites", "api.example.org");
+  const value = (label) => label.querySelector("input").value.trim();
+  const add = () => {
+    const missing = [name, pkg, command].find((f) => !value(f));
+    if (missing) { missing.querySelector("input").focus(); return; }
+    S.config.mcp ??= { servers: [] };
+    S.config.mcp.servers.push({
+      name: value(name),
+      install: { [form.source]: value(pkg) },
+      // ponytail: split on spaces; an argument with a space needs the config file
+      command: value(command).split(/\s+/),
+      env: S.config.secrets.env.filter((n) => form.secrets.has(n)),
+      domains: value(sites).toLowerCase().split(/[\s,]+/).filter(Boolean),
+    });
+    for (const f of [name, pkg, command, sites]) f.querySelector("input").value = "";
+    form.secrets.clear();
+    changed();
+  };
+  for (const f of [name, pkg, command, sites]) f.querySelector("input").addEventListener("keydown", (ev) => { if (ev.key === "Enter") add(); });
+  const env = S.config.secrets.env;
+  return h("div", { class: "card" },
+    h("h2", {}, "MCP servers"),
+    mcpServers().length ? mcpServers().map((server) => h("div", { class: "domain" },
+      h("span", { class: "server" }, h("strong", {}, server.name), h("br"),
+        h("span", { class: "muted small" }, breakable(serverText(server), /(?<=[/@])/)),
+        server.domains.length ? [h("br"), h("span", { class: "muted small" }, "Websites: ", breakable(server.domains.join(", "), /(?=\.)/))] : null,
+        server.env.length ? [h("br"), h("span", { class: "muted small" }, `Secrets: ${server.env.join(", ")}`)] : null),
+      h("button", { "data-key": `mcp-remove:${server.name}`, onclick: () => removeServer(server.name) }, "Remove")))
+      : h("p", { class: "muted" }, "None. No MCP server loads in the box."),
+    h("details", { class: "add-server", open: form.open, ontoggle: (ev) => { form.open = ev.target.open; } },
+      h("summary", { "data-key": "mcp:open" }, "Add a server"),
+      name,
+      h("label", { class: "field" }, h("span", { class: "small" }, "Installed from"),
+        h("select", { "aria-label": "Installed from", "data-key": "mcp:source", onchange: (ev) => { form.source = ev.target.value; render(); } },
+          Object.entries(SOURCES).map(([key, { word }]) => h("option", { value: key, selected: form.source === key }, word)))),
+      pkg, command,
+      env.length ? h("div", { class: "field" }, h("span", { class: "small" }, "Secrets it gets"),
+        env.map((n) => h("label", { class: "toggle" },
+          h("input", { type: "checkbox", checked: form.secrets.has(n), "data-key": `mcp:secret:${n}`,
+            onchange: () => { if (!form.secrets.delete(n)) form.secrets.add(n); } }),
+          h("code", {}, n)))) : null,
+      sites,
+      h("button", { "data-key": "mcp:add", onclick: add }, "Add server")),
+    h("p", { class: "muted small" }, "A server runs inside the box like the agent: it sees what the agent sees and reaches only the allowed websites. It's downloaded when the box is built, outside the firewall, and only its own version is fixed: pick servers you trust. Claude Code starts it after you answer its \u201ctrust this folder?\u201d question in the box. Servers on your computer can never be reached."));
 }
 
 function details() {
@@ -894,6 +971,9 @@ function review() {
         h("li", {}, `It can reach ${preview ? count(preview.domains.length, "website") : "? websites"}, over HTTPS only.`),
         h("li", {}, c.network.serverSideTools ? "Web search and fetch are allowed (outside your firewall)." : "Web search and fetch are blocked."),
         h("li", {}, c.secrets.env.length ? `Secrets passed in: ${c.secrets.env.join(", ")}.` : "No secrets are passed in."),
+        h("li", {}, mcpServers().length
+          ? ["MCP servers in the box: ", ...mcpServers().flatMap((x, i) => [i ? "; " : "", h("code", {}, x.name), ` (${serverText(x)}${x.domains.length ? `, reaches ${x.domains.join(", ")}` : ""})`]), "."]
+          : "No MCP server loads in the box."),
         h("li", {}, "Git hooks and config, Claude and editor settings, .env and .envrc files are never writable in the box. CLAUDE.md and AGENTS.md only if you unlock them."))),
     preview && preview.notes.length ? h("div", { class: "card" }, h("h2", {}, "Notes"),
       h("ul", { class: "plain" }, preview.notes.map((n) => h("li", {}, n)))) : null,
@@ -902,6 +982,7 @@ function review() {
       h("ul", { class: "plain" },
         h("li", {}, "Files ever committed stay in git history: run coopedup verify, which checks it."),
         h("li", {}, "The agent's own logs contain whatever it read."),
+        mcpServers().length ? h("li", {}, "MCP servers are downloaded outside the firewall when the box is built; only their own version is fixed.") : null,
         h("li", {}, "Code the agent writes runs when you run it outside the box: review changes first."),
         h("li", {}, "Files you add while the box is running are visible to the agent at once. Add confidential files while it's stopped."))),
     h("div", { class: "card" },

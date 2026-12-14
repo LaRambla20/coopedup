@@ -166,8 +166,8 @@ connectors are always off.
 ### MCP servers
 
 An MCP server gives the agent extra tools. Only servers **installed inside the
-box** can run there, and only the ones you list in the config (the page will
-get this later; for now, edit the config file). A server listed in the
+box** can run there, and only the ones you list: on the page ("MCP servers",
+under the picture, then **Add a server**), or in the config file. A server listed in the
 project's `.mcp.json`, one set up on your computer, or one the agent tries to
 add doesn't load. A server running *on your computer* can never be reached
 from the box.
@@ -194,8 +194,10 @@ from the box.
   `secrets.env`.
 - `domains`: websites the server needs, added to the box's list.
 
-Then run `coopedup generate`; the next `run` rebuilds the box with the server
-in it. To turn a server off, remove it from the list. Claude Code starts the
+On the page, type the command and its arguments separated by spaces (an
+argument that contains a space needs the config file). After you save, the
+next `run` rebuilds the box with the server in it; if you edited the config
+file, run `coopedup generate` first. To turn a server off, remove it from the list. Claude Code starts the
 servers only after you answer its "trust this folder?" question, the first
 time you start the agent in the box, and asks you before it uses a server's
 tool, as it does for other tools.
@@ -235,7 +237,7 @@ token. It reads names and sizes, never your files' contents.
 2. **Your box.** Click a file or folder, then a state. "Same rule for every
    one like this" turns it into a pattern and shows how many paths it matches.
    Below are Websites (with ready-made groups for Python packages, npm and
-   GitHub) and Secrets. The key under the picture (open until you first save)
+   GitHub), Secrets and [MCP servers](#mcp-servers). The key under the picture (open until you first save)
    explains every look and badge: ◆ something inside is handled differently,
    an arrow for a link, a padlock for a locked file, **New** added since the
    last run, a warning triangle for what looks sensitive. Blue is read only,

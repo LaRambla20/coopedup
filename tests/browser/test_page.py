@@ -144,6 +144,57 @@ class BrowserTest(PageCase):
         ).to_be_visible(timeout=15_000)
         self.expect(card).to_contain_text("new: .envrc")
 
+    def add_server(self, package: str) -> None:
+        self.key("mcp:open").click()
+        self.key("mcp:name").fill("files")
+        self.key("mcp:package").fill(package)
+        self.key("mcp:command").fill("mcp-server-filesystem /workspace")
+        self.key("mcp:secret:GH_TOKEN").check()
+        self.key("mcp:sites").fill("api.files.dev")
+        self.key("mcp:add").click()
+
+    def test_add_an_mcp_server(self) -> None:
+        self.write_config(Config(mode="open", secret_env=("GH_TOKEN",)))
+        self.page.goto(self.server.url)
+        self.add_server("@modelcontextprotocol/server-filesystem@2.4.3")
+        self.expect(self.key("mcp-remove:files")).to_be_visible()
+        picture = self.page.get_by_role(
+            "img", name="The box, its files and the internet"
+        )
+        self.expect(picture).to_contain_text("MCP servers: files")
+        self.expect(picture).to_contain_text("5 websites allowed")  # 4 needed + its own
+        self.key("review").click()
+        self.expect(self.page.locator(".plain").first).to_contain_text(
+            "MCP servers in the box: files"
+        )
+        self.key("save").click()
+        self.expect(self.page.get_by_role("heading", name="Wrote")).to_be_visible()
+        saved = json.loads((self.root / ".coopedup/config.json").read_text())
+        self.assertEqual(
+            saved["mcp"]["servers"],
+            [
+                {
+                    "name": "files",
+                    "install": {"npm": "@modelcontextprotocol/server-filesystem@2.4.3"},
+                    "command": ["mcp-server-filesystem", "/workspace"],
+                    "env": ["GH_TOKEN"],
+                    "domains": ["api.files.dev"],
+                }
+            ],
+        )
+        generated = self.root / ".coopedup/generated/managed-mcp.json"
+        self.assertIn("files", json.loads(generated.read_text())["mcpServers"])
+
+    def test_a_version_that_isnt_exact_is_refused(self) -> None:
+        self.write_config(Config(mode="open", secret_env=("GH_TOKEN",)))
+        self.page.goto(self.server.url)
+        self.add_server("some-server@latest")
+        self.expect(self.page.locator("#banner")).to_contain_text("exact version")
+        self.expect(self.key("review")).to_be_disabled()
+        self.key("mcp-remove:files").click()  # the way back
+        self.expect(self.page.locator("#banner")).to_be_hidden()
+        self.expect(self.key("review")).to_be_enabled()
+
 
 if __name__ == "__main__":
     unittest.main()

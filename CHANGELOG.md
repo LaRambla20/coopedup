@@ -1,5 +1,17 @@
 # Changelog
 
+## Phase 17a, step 2: MCP servers on the page
+
+- "Your box" has an **MCP servers** card: the servers with **Remove**, and
+  **Add a server** (name, npm or PyPI, package with its exact version,
+  command, which of your secrets it gets, its websites), with the limits in
+  plain words. A wrong entry shows in the problem bar, with the same message
+  as the CLI.
+- The picture shows the servers inside the box, and Review lists them with
+  their websites.
+- Fix: the page no longer says "MCP servers: none" when the config lists
+  some.
+
 ## Phase 17a, step 1: MCP servers inside the box
 
 - A new optional `mcp.servers` list in the config: MCP servers installed in

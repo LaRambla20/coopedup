@@ -212,6 +212,11 @@ ul.plain li + li { margin-top: .3rem; }
 .pattern > span { flex: 1 1 14rem; min-width: 0; }
 .toggle { display: flex; gap: .6rem; align-items: flex-start; margin: .5rem 0; cursor: pointer; color: var(--ink); }
 .toggle input { margin-top: .2rem; }
+.field { display: flex; flex-direction: column; gap: .25rem; margin: .6rem 0; }
+.add-server { margin: .8rem 0; }
+.add-server summary { cursor: pointer; font-weight: 600; }
+.add-server > button { margin-top: .4rem; }
+.server { min-width: 0; overflow-wrap: anywhere; }
 
 /* Review */
 pre.diff { background: var(--soft); color: var(--ink); border: 1px solid var(--line); padding: 1rem 0; border-radius: 8px; overflow: auto; max-height: 50vh; font-size: 14px; line-height: 1.5; }

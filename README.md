@@ -188,9 +188,8 @@ change to every file before anything is written.
   agent touches as it works, and which websites it looks up; blocked names
   get a dead-end address. Past sessions can be replayed.
 - MCP servers installed inside the box, at a fixed version from npm or PyPI,
-  listed in the config ([how](docs/guide.md#mcp-servers)). Only those load:
-  not the project's `.mcp.json`, not servers on your computer. The page gets
-  this later.
+  added on the page or in the config ([how](docs/guide.md#mcp-servers)). Only
+  those load: not the project's `.mcp.json`, not servers on your computer.
 - The agent is told it's in a box: hidden files aren't lost, and it should
   work with made-up data ([the exact text](docs/guide.md#what-the-agent-is-told)).
 
