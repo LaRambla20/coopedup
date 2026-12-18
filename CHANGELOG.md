@@ -1,5 +1,25 @@
 # Changelog
 
+## After Phase 17a: one command per job
+
+- **`coopedup setup`** chooses what the agent can see; **`coopedup run`**
+  starts it. `setup` is the new name of `coopedup gui`, which still works.
+- `run` never opens the setup page anymore. With new files since the last
+  run, it lists them and pauses: press Enter to start with them hidden, or
+  first make them visible in `coopedup setup` from a second terminal and
+  save; `run` reads your choices again when you press Enter. Ctrl+C stops.
+  No pause in `exec` or without a terminal. The page's **Save and start the
+  agent** button, and typing `start`, are gone.
+- `run` in a project with no box yet, or no record of what you've seen,
+  refuses and tells you to run `coopedup setup`. (Before, it said to run
+  `coopedup generate`, which wasn't enough.)
+- `coopedup setup` says in the terminal when to close the page and what to
+  run next. The page's last step starts with **Close this page**, since its
+  terminal is needed for the next commands.
+- The live page says that closing it doesn't stop the agent.
+- `coopedup` alone lists the commands in the order you use them, and ends
+  with where to start.
+
 ## After Phase 17a: MCP servers ask before each use
 
 - Each MCP server has an **Ask before each use** switch (`"ask"` in the

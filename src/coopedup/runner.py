@@ -10,7 +10,6 @@ import hashlib
 import os
 import re
 import secrets
-import select
 import shutil
 import subprocess
 import sys
@@ -101,7 +100,7 @@ def remove_old_images(docker: str, image: str) -> None:
 def check_up_to_date(project: Path) -> dict[str, str]:
     """Refuse to start when the files on disk don't match the config."""
     if not (project / CONFIG_PATH).exists():
-        raise PlanError("no .coopedup/config.json yet. Run 'coopedup generate' first.")
+        raise PlanError("no box set up here yet. Run: coopedup setup")
     files = project_files(project)
     stale = [
         rel
@@ -268,15 +267,15 @@ def new_since_last_run(
     if len(new) > known.LIMIT:
         raise PlanError(
             f"{len(new)} new items since the last run: too many to hide one by "
-            "one. Look at them in 'coopedup gui' first."
+            "one. Look at them in 'coopedup setup' first."
         )
     if new:
         shown = "".join(f"\n  {rel}" for rel in new[:20])
         more = f"\n  ...and {len(new) - 20} more" if len(new) > 20 else ""
         print(
-            f"coopedup: {len(new)} new item(s) since the last run, hidden in the "
-            f"box for now:{shown}{more}\n"
-            "  To give the agent access, open 'coopedup gui'."
+            f"coopedup: {len(new)} new item(s) since the last run, hidden from "
+            f"the agent:{shown}{more}\n"
+            "  To show them: run 'coopedup setup' in another terminal, and save."
         )
     return new
 
@@ -317,48 +316,46 @@ def start(box: Box, mode: str, **popen: Any) -> Running:
 
 
 def run(project: Path, mode: str, extra: list[str], *, live_page: bool = True) -> int:
+    """Start the box. Choosing what it sees is `coopedup setup`'s job: `run`
+    never opens that page, but pauses on new items so the user can."""
+    box = prepare(project, mode, extra)
+    if box.new and mode != "exec" and sys.stdin.isatty():
+        pause()
+        box = prepare(project, mode, extra)  # whatever was saved meanwhile
+    before = snapshot(box.project)
+    texts = read_texts(box.project, box.plan.unlocked)
+    running = start(box, mode)
     server = None
     try:
-        try:
-            box = prepare(project, mode, extra)
-        except known.Unreviewed as e:
-            if not (live_page and sys.stdin.isatty()):
-                raise
-            print(f"coopedup: {e}.", flush=True)
-            server = start_setup_page(project.resolve(), mode)
-            wait_for_start(server, typed=False)
-            box = prepare(project, mode, extra)  # refuses if nothing was saved
-        if server is None and box.new and live_page and sys.stdin.isatty():
-            server = start_setup_page(box.project, mode)
-            wait_for_start(server)
-            if server.start_event.is_set():  # decided on the page: apply it
-                box = prepare(project, mode, extra)
-        before = snapshot(box.project)
-        texts = read_texts(box.project, box.plan.unlocked)
-        running = start(box, mode)
-        try:
-            if server is not None:
-                server.go_live(running.session)
-            elif live_page:
-                server = start_live_page(box.project, running.session)
-            return running.process.wait()
-        finally:
-            running.finish()
-            remember_project(box)
-            found = changes(before, snapshot(box.project))
-            diff = text_diff(texts, read_texts(box.project, box.plan.unlocked))
-            sys.stdout.write(report(found) + diff_report(diff))
-            sys.stdout.flush()
-            if server is not None and (found or diff):
-                server.publish({"changes": found, "diff": diff})
+        if live_page:
+            server = start_live_page(box.project, running.session)
+        return running.process.wait()
     finally:
+        running.finish()
+        remember_project(box)
+        found = changes(before, snapshot(box.project))
+        diff = text_diff(texts, read_texts(box.project, box.plan.unlocked))
+        sys.stdout.write(report(found) + diff_report(diff))
+        sys.stdout.flush()
         if server is not None:
+            if found or diff:
+                server.publish({"changes": found, "diff": diff})
             server.shutdown()
 
 
+def pause() -> None:
+    """New items: a moment to decide on them in `coopedup setup` first.
+    Nothing reads the keyboard after this, so the agent has the terminal."""
+    try:
+        input("  Press Enter to start, or Ctrl+C to stop: ")
+    except (KeyboardInterrupt, EOFError):
+        print()
+        raise PlanError("stopped before the start; the box did not start") from None
+
+
 def start_live_page(project: Path, session: Path) -> Any:
-    """The setup page in live mode, in the background. Prints its link and opens
-    it: the agent's full-screen display covers the link at once."""
+    """The page in live mode, in the background. Prints its link and opens it:
+    the agent's full-screen display covers the link at once."""
     from coopedup.gui import GuiServer, _open_quietly  # the CLI works without
 
     server = GuiServer(project, live=session)
@@ -370,45 +367,6 @@ def start_live_page(project: Path, session: Path) -> Any:
     if desktop and sys.stdin.isatty():
         _open_quietly(server.url)
     return server
-
-
-def start_setup_page(project: Path, mode: str) -> Any:
-    """The page, to decide on new items; its start button sets the event.
-    Once the agent runs, the same page becomes the live view."""
-    from coopedup.gui import GuiServer, _open_quietly
-
-    server = GuiServer(project, start=threading.Event(), starts=mode)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(f"coopedup: decide on the page:\n  {server.url}", flush=True)
-    _open_quietly(server.url)
-    return server
-
-
-def wait_for_start(server: Any, *, typed: bool = True) -> None:
-    """Until the page's start button (its Close button gives up), or `start`
-    typed here (which keeps the new items hidden; not if `typed` is False).
-    Nothing reads the keyboard after this returns, so the agent gets the
-    terminal to itself."""
-    if typed:
-        print("  Click Review, then the start button; or type start and press")
-        print("  Enter to start now with the new items hidden.", flush=True)
-    else:
-        print("  Click Review there, then the start button.", flush=True)
-    while not server.start_event.is_set():
-        if server.closed.is_set():
-            raise PlanError("you closed the page, so the box did not start")
-        ready, _, _ = select.select([sys.stdin], [], [], 0.3)
-        if not ready:
-            continue
-        line = sys.stdin.readline()
-        if not line or (typed and line.strip() == "start"):  # end of input: go
-            return
-        print(
-            "coopedup: type start (or use the page)"
-            if typed
-            else "coopedup: use the page",
-            flush=True,
-        )
 
 
 def host_dns_servers(

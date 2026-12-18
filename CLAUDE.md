@@ -30,7 +30,7 @@ make test-browser           # the page in the user's Chromium; see below
 make test-integration       # starts real Docker boxes; see below
 uv run python -m unittest tests.test_patterns.PlanTest.test_reference_case_in_open_mode   # one test
 uv run coopedup <command> --project <dir>    # try the CLI on a project
-XDG_STATE_HOME=<scratch dir> uv run coopedup gui --no-browser --project <dir>   # keep test sessions out of ~/.local/state
+XDG_STATE_HOME=<scratch dir> uv run coopedup setup --no-browser --project <dir>   # keep test sessions out of ~/.local/state
 node --check src/coopedup/web/app.js   # make lint doesn't cover the page's JS
 COOPEDUP_BROWSER=1 uv run python -m unittest tests.browser.test_page.BrowserTest.test_wildcard_rule   # one browser test
 ```
@@ -73,8 +73,10 @@ page only carry decisions out or display them.
 - `known.py`: the list of paths the user has seen (state folder, JSON,
   names only), first made by saving on the page; without it nothing starts
   (`known.Unreviewed`). `runner.prepare()` hides items added since
-  (`build_plan(new=)`); `run()` waits for the page's start button when there
-  are some or there is no list, and saves the list after each run.
+  (`build_plan(new=)`); `run()` pauses for Enter when there are some (the
+  user can save in `coopedup setup` meanwhile; `run` then prepares again),
+  refuses when there is no list, and saves the list after each run. `run`
+  never opens the setup page: one command per job, the user's choice.
 - `scanner.py`: the project tree for `scan` and the page (kind, size, link
   target, git-ignored, warnings); never reads contents (rule 7).
   `doctor.py`: host checks with the fix for each. `cli.py`: the commands.
@@ -132,8 +134,8 @@ page only carry decisions out or display them.
   `make golden` (`tests/golden/` is excluded from ruff). Template changes
   also change the image tag, so the next run rebuilds the image.
 - `pkill -f`/`pgrep -f` match their own shell's command line: bracket the
-  first letter (`pkill -f '[c]oopedup gui'`) or the shell kills itself
-  (exit 144). `pkill -f '[c]oopedup gui'` stops every page, so check the
+  first letter (`pkill -f '[c]oopedup setup'`) or the shell kills itself
+  (exit 144). `pkill -f '[c]oopedup setup'` stops every page, so check the
   user has none open.
 - `web/`: the CSP (`default-src 'self'`) blocks inline scripts and style
   attributes; set styles from JS (`el.style`). A CSS `fill:` rule beats an

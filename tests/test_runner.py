@@ -207,7 +207,7 @@ class ProjectTest(unittest.TestCase):
     def test_refuses_to_start_with_stale_files(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with self.assertRaisesRegex(PlanError, "Run 'coopedup generate' first"):
+            with self.assertRaisesRegex(PlanError, "Run: coopedup setup"):
                 check_up_to_date(root)
             config = Config(paths=(PathRule("x", "read-write"),))
             (root / "x").mkdir()

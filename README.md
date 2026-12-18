@@ -79,7 +79,7 @@ Run these in your project's folder.
    ```
 2. **Choose what the agent may use.** Opens the setup page in your browser:
    ```
-   coopedup gui
+   coopedup setup
    ```
    Pick **open** (the agent can use the whole project, except what you
    hide) or **sealed** (everything at the top starts hidden; you open up
@@ -88,12 +88,13 @@ Run these in your project's folder.
    make them hidden, read only, read & write or scratch, choose extra
    websites, then **Review** and **Save**. You see every change before it's
    written. coopedup only writes `.coopedup/`, `.claude/settings.json` and
-   one line in `.gitattributes`.
+   one line in `.gitattributes`. Then click **Close** on the page: it gives
+   you the terminal back for the next steps.
 
    Prefer the terminal? `coopedup generate` creates a safe default
    `.coopedup/config.json` (sealed, nothing open) that you can edit; run
    `coopedup generate` again after each edit. Before the first run, open
-   `coopedup gui` once to check what the agent will see, and save.
+   `coopedup setup` once to check what the agent will see, and save.
 3. **Prove the box holds.** Asks before writing its test files, and always
    removes them. There should be no ❌ (⏭️ means skipped, with the reason):
    ```
@@ -110,7 +111,7 @@ Run these in your project's folder.
    run on your computer later.
 
 You can commit `.coopedup/` so your teammates get the same box (they check
-and save it once in `coopedup gui`).
+and save it once in `coopedup setup`).
 
 ### Every day
 
@@ -120,7 +121,7 @@ and save it once in `coopedup gui`).
 | Continue the last session | `coopedup run -- -c` |
 | Look around in the box without the agent | `coopedup run --shell` |
 | Run one command in the box | `coopedup exec -- npm test` |
-| Change what the agent can see | `coopedup gui`, then `coopedup verify` |
+| Change what the agent can see | `coopedup setup`, then `coopedup verify` |
 | Start without the live view | `coopedup run --no-gui` |
 
 If you change the config by hand, `coopedup run` refuses to start until you
@@ -128,7 +129,7 @@ run `coopedup generate`, so the box always matches what you chose.
 
 ## Screenshots
 
-The setup page (`coopedup gui`), on an example ML project.
+The setup page (`coopedup setup`), on an example ML project.
 
 **Your box.** The agent sits in a window with the project's top-level files
 and folders: what it can use is inside, what it can't is in the grey "out of
@@ -165,13 +166,13 @@ change to every file before anything is written.
 - `coopedup doctor`: checks your setup and prints the fix for each problem.
 - `coopedup run`: starts the agent in the box (`run -- -c` continues the
   last session). Files and folders you added since the last run are hidden
-  in the box until you decide: `run` lists them and opens the page, where
-  you make them visible or give them a rule, then click **Review** and
-  **Save and start the agent** (or type `start` in the terminal to keep them
-  hidden). `coopedup run --shell`: a plain shell in the box, no agent.
+  in the box until you decide: `run` lists them and pauses. Press Enter to
+  start with them hidden, or first make them visible in `coopedup setup` (in
+  a second terminal) and save. `coopedup run --shell`: a plain shell in the box, no agent.
   `coopedup exec -- <cmd>`: one command in the box.
 - Without a record of what you've seen (a project that was moved or cloned,
-  or the record was lost), no box starts until you look at the page and save.
+  or the record was lost), no box starts until you look at `coopedup setup`
+  and save.
 - After every run, coopedup lists files the agent changed that could run by
   themselves on your computer later (git hooks, editor tasks, Claude files).
 - `CLAUDE.md`, `CLAUDE.local.md` and `AGENTS.md` are read only in the box,
@@ -182,7 +183,7 @@ change to every file before anything is written.
 - `coopedup verify`: proves the box hides what it should, with a ✅/❌ per
   check (⏭️ = skipped). Asks before writing its test files, and always removes
   them.
-- `coopedup gui`: the setup page in your browser. Click files and folders
+- `coopedup setup`: the setup page in your browser. Click files and folders
   to open holes, choose websites and secrets, review the diff, save.
 - Live view: `coopedup run` opens a page that shows what the
   agent touches as it works, and which websites it looks up; blocked names

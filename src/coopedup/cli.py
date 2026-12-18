@@ -23,22 +23,35 @@ CONFIRM_WORD = "write"  # no Y or Z, which some keyboards swap
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="coopedup", description="Keep your agent in a cage."
+        prog="coopedup",
+        description="Keep your agent in a cage.",
+        epilog="New here? In your project's folder: 'coopedup setup' to choose "
+        "what the agent can see, then 'coopedup run' to start it.",
     )
     parser.add_argument(
         "--version", action="version", version=f"coopedup {__version__}"
     )
     commands = parser.add_subparsers(dest="command")
 
-    gen = commands.add_parser(
-        "generate", help="write the sandbox files from .coopedup/config.json"
-    )
-    gen.add_argument("--project", type=Path, default=Path.cwd())
-    gen.add_argument("--dry-run", action="store_true", help="only show the diff")
-    gen.add_argument("--yes", action="store_true", help="write without asking")
+    commands.add_parser("doctor", help="check Docker and the rest of your setup")
 
     sc = commands.add_parser("scan", help="list the project and its warnings")
     sc.add_argument("--project", type=Path, default=Path.cwd())
+
+    gu = commands.add_parser(
+        "setup", help="choose what the agent can see, on a page in your browser"
+    )
+    gu.add_argument("--project", type=Path, default=Path.cwd())
+    gu.add_argument("--no-browser", action="store_true", help="only print the link")
+
+    vf = commands.add_parser(
+        "verify",
+        help="prove the box hides what it should",
+        description="Prove the box hides what it should. Asks before writing "
+        "test files (canaries) into the hidden paths; always removes them.",
+    )
+    vf.add_argument("--project", type=Path, default=Path.cwd())
+    vf.add_argument("--yes", action="store_true", help="allow the test files")
 
     rn = commands.add_parser(
         "run",
@@ -61,21 +74,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ex.add_argument("--project", type=Path, default=Path.cwd())
     ex.add_argument("cmd", nargs="+", help=argparse.SUPPRESS)
 
-    commands.add_parser("doctor", help="check Docker and the rest of your setup")
-
-    gu = commands.add_parser("gui", help="open the setup page in your browser")
-    gu.add_argument("--project", type=Path, default=Path.cwd())
-    gu.add_argument("--no-browser", action="store_true", help="only print the link")
-
-    vf = commands.add_parser(
-        "verify",
-        help="prove the box hides what it should",
-        description="Prove the box hides what it should. Asks before writing "
-        "test files (canaries) into the hidden paths; always removes them.",
+    gen = commands.add_parser(
+        "generate", help="write the sandbox files from .coopedup/config.json"
     )
-    vf.add_argument("--project", type=Path, default=Path.cwd())
-    vf.add_argument("--yes", action="store_true", help="allow the test files")
+    gen.add_argument("--project", type=Path, default=Path.cwd())
+    gen.add_argument("--dry-run", action="store_true", help="only show the diff")
+    gen.add_argument("--yes", action="store_true", help="write without asking")
 
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["gui"]:  # the old name, kept working but not listed
+        argv[0] = "setup"
     args = parser.parse_args(argv)
     try:
         if args.command == "generate":
@@ -93,7 +101,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return run(args.project, "exec", list(args.cmd), live_page=False)
         if args.command == "doctor":
             return doctor()
-        if args.command == "gui":
+        if args.command == "setup":
             return gui(args.project, open_browser=not args.no_browser)
         if args.command == "verify":
             return verify(args.project, yes=args.yes)

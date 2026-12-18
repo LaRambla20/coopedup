@@ -31,7 +31,7 @@ of every command in this guide, and of every command coopedup tells you to run:
 
 | The guide says | You run |
 |---|---|
-| `coopedup gui` | `uv run --project ~/coopedup coopedup gui` |
+| `coopedup setup` | `uv run --project ~/coopedup coopedup setup` |
 | `coopedup run -- -c` | `uv run --project ~/coopedup coopedup run -- -c` |
 
 This `--project` belongs to uv: it says where coopedup is. coopedup's own
@@ -62,10 +62,14 @@ coopedup scan
 [The setup page](#the-setup-page). Nothing is written until you save.
 
 ```
-coopedup gui
+coopedup setup
 ```
 
-When you've saved, click **Close**, or press Ctrl+C in the terminal.
+The terminal stays busy while the page is open. When you've saved, click
+**Close** on the page (or press Ctrl+C in the terminal) to get it back.
+
+Two commands, one job each: **`coopedup setup`** chooses what the agent can
+see, **`coopedup run`** starts it. `run` never opens the setup page.
 
 **4. Prove the box holds.** Type `write` when asked, so it can plant its test
 files (always removed). The first time takes a few minutes, because the box is
@@ -89,7 +93,7 @@ changes (`git diff`) before you run its code outside the box.
 
 **7. Optional: share the box.** Commit `.coopedup/`, `.claude/settings.json`
 and `.gitattributes`, and your teammates get the same box. They open
-`coopedup gui` and save once before their first run.
+`coopedup setup` and save once before their first run.
 
 ## Choosing the rules
 
@@ -238,7 +242,7 @@ supported yet.
 
 ## The setup page
 
-`coopedup gui` opens it. Only this computer can, through the link with its
+`coopedup setup` opens it. Only this computer can, through the link with its
 token. It reads names and sizes, never your files' contents.
 
 1. **Welcome.** Shows the `doctor` checks. Choose open or sealed.
@@ -251,10 +255,9 @@ token. It reads names and sizes, never your files' contents.
    last run, a warning triangle for what looks sensitive. Blue is read only,
    orange read & write, dashed teal scratch, grey hidden.
 3. **Review.** What the agent can see, the box in plain words, the known limits,
-   and the change to each file. Then one button: **Save** in `coopedup gui`,
-   **Save and start the agent** when `coopedup run` opened the page (**Start the
-   agent** if nothing changes; “shell” with `--shell`).
-4. **Next steps.** The commands to copy.
+   and the change to each file. Then one button: **Save**.
+4. **Next steps.** **Close** the page first, to get the terminal back, then the
+   commands to copy.
 
 The **Live** tab, next to the steps, shows the running agent or replays a past
 session.
@@ -271,7 +274,7 @@ setup. Saving replaces the old file, and you see the change first.
 | Pass anything else to the agent | `coopedup run -- <its arguments>` |
 | Look around in the box yourself | `coopedup run --shell`, then `exit` |
 | Run one command in the box | `coopedup exec -- npm test` |
-| Change what the agent can see | `coopedup gui`, then `coopedup verify` |
+| Change what the agent can see | `coopedup setup`, then `coopedup verify` |
 
 A change to the rules applies from the **next** start.
 
@@ -294,37 +297,43 @@ agent left that could run on your computer, and what it changed in unlocked
 instruction files. It stays until you close the tab and is never saved, so a
 replayed session doesn't have it.
 
-It is for awareness: the box is what protects you.
+It is for awareness: the box is what protects you. Closing the tab doesn't
+stop the agent, which runs in your terminal.
 
 ### New files since the last run
 
 Files and folders you add **while the box is stopped** are hidden from the
 agent until you decide. (In sealed mode, the top level is hidden anyway.)
-`coopedup run` lists them, opens the page and waits:
+`coopedup run` lists them and pauses:
 
-- make them visible or give them a rule, then click **Review** and **Save and
-  start the agent**; or
-- type `start` in the terminal to start with them hidden.
+```
+coopedup: 2 new item(s) since the last run, hidden from the agent:
+  notes.txt
+  data/
+  To show them: run 'coopedup setup' in another terminal, and save.
+  Press Enter to start, or Ctrl+C to stop:
+```
 
-**Close** on the page gives up: the box doesn't start.
+- To show them, open a second terminal, run `coopedup setup` there, make them
+  visible or give them a rule, and save. Then press Enter in the first
+  terminal: `run` reads your choices again before it starts.
+- To start with them hidden, just press Enter.
+- Ctrl+C stops: the box doesn't start.
 
-With `--no-gui`, in `exec`, or without a terminal, it doesn't wait: they are
-just hidden. Over 300 new items, the box refuses to start until you look at
-them in `coopedup gui`. Files the agent makes are never "new".
+In `exec`, or without a terminal, it doesn't pause: they are just hidden. Over 300 new items, the box refuses to start until you look at
+them in `coopedup setup`. Files the agent makes are never "new".
 
 **This is a safety net, not a rule.** It depends on a list in coopedup's state
 folder. Give every confidential file a **Hidden** rule.
 
 ### No record of the project
 
-The list is first made when you save on the setup page. Without it (the
-project was moved, renamed or cloned, or the list was deleted or damaged),
-coopedup can't know which items were undecided. `coopedup run` then opens the
-page and waits: check what the agent will see, hide what it shouldn't, and
-click **Review**, then **Save and start the agent**. Typing `start` doesn't
-work here.
-`run --no-gui`, `exec` and `verify`, or any run without a terminal, refuse to
-start: use `coopedup gui` and save, even if nothing changed.
+The list is first made when you save on the setup page. Without it (a new
+project, or one that was moved, renamed or cloned, or the list was deleted or
+damaged),
+coopedup can't know which items were undecided. `run`, `exec` and `verify`
+then refuse to start: run `coopedup setup`, check what the agent will see,
+hide what it shouldn't, and save, even if nothing changed.
 
 ### Working with hidden data
 
@@ -372,7 +381,7 @@ The user chose what you can see and reach.
   one. Don't suggest unhiding it just because you were asked to read it: say
   it's hidden, and offer to work with made-up data.
 - If the user wants you to see a hidden path or reach a blocked website, they
-  can change it with `coopedup gui`.
+  can change it with `coopedup setup`.
 
 ## Working without hidden data
 
@@ -422,9 +431,11 @@ for each problem. No flags. Ends with code 1 if something required fails.
 Lists the top level of the project, and deeper items with warnings. Changes
 nothing.
 
-### `coopedup gui`
+### `coopedup setup`
 
-Opens the setup page. Stop it with **Close** or Ctrl+C.
+Opens the setup page, where you choose what the agent can see. It never starts
+the agent. It keeps the terminal busy until you click **Close** on the page or
+press Ctrl+C. Its old name, `coopedup gui`, still works.
 
 | Flag | What it does |
 |---|---|
@@ -442,7 +453,7 @@ coopedup; the page does it for you when you save.
 | `--dry-run` | only shows the change |
 | `--yes` | writes without asking (needed in scripts) |
 
-For a project coopedup hasn't seen, save once in `coopedup gui` before the
+For a project coopedup hasn't seen, save once in `coopedup setup` before the
 first start: `generate` alone isn't enough.
 
 ### `coopedup run [-- agent arguments]`
@@ -452,7 +463,7 @@ Starts the agent in the box. Everything after `--` goes to the agent.
 | Flag | What it does |
 |---|---|
 | `--shell` | a plain shell in the box, no agent (takes no agent arguments) |
-| `--no-gui` | no live page, and no waiting for new items (refuses if there is [no record of the project](#no-record-of-the-project)) |
+| `--no-gui` | no live page |
 
 Example, from another folder: `coopedup run --project ~/work/app -- -c`
 
@@ -536,15 +547,16 @@ coopedup doesn't start the box if anything looks wrong.
 
 | Message | What to do |
 |---|---|
-| `no .coopedup/config.json yet` | `coopedup gui` |
+| `no box set up here yet` | `coopedup setup`, choose, save |
 | `these files don't match the config` | `coopedup generate` |
 | `… is not in the project` | fix or remove that rule |
 | `secret … is not set in your environment` | `export` it in this terminal, or remove it from the config |
 | `… is a link to …` | put the rule on the real path |
 | `'scratch' works only on folders` | use another state for that file |
-| `no record of the files you've seen here` | `coopedup gui`, check what the agent will see, save |
+| `no record of the files you've seen here` | `coopedup setup`, check what the agent will see, save |
+| `stopped before the start` | you pressed Ctrl+C at the pause for new items: run `coopedup run` again |
 | `canary not found…` is skipped in `verify` | nothing to test: you have no hidden or scratch folder. The `hidden: …` lines still check files |
-| `… new items since the last run: too many` | review them in `coopedup gui` |
+| `… new items since the last run: too many` | review them in `coopedup setup` |
 | `Docker is not installed`, or Docker errors | `coopedup doctor` |
 | `the image build failed` | read the lines above it; check your internet connection |
 | `… can't be allowed: the box uses example.com` | remove it: the box needs it blocked, to check its firewall |

@@ -405,29 +405,9 @@ function instructionsCard() {
         "Make read only")));
 }
 
-// The one button that finishes the review: start, when `coopedup run` opened
-// this page and is waiting for it; else save
+// The one button that finishes the review
 function finishButton() {
-  if (S.starting) return null;
-  const off = !!S.error || !S.preview;
-  if (!S.data.canStart) return h("button", { class: "primary", "data-key": "save", disabled: off, onclick: doSave }, "Save");
-  const saves = S.data.unreviewed || S.visible.size || (S.preview && S.preview.changed.length);
-  return h("button", { class: "primary", "data-key": "start", disabled: off, onclick: doStart },
-    `${saves ? "Save and start" : "Start"} the ${S.data.starts}`);
-}
-
-async function doStart() {
-  S.starting = true; // no second click
-  render();
-  const result = await api("/api/start", body());
-  if (result.error) { S.starting = false; S.error = result.error; render(); return; }
-  S.savedConfig = JSON.stringify(S.config);
-  S.visible.clear();
-  S.data.new = result.new;
-  S.data.unreviewed = false;
-  S.data.canStart = false;
-  S.notice = `Starting the ${S.data.starts}… look at your terminal. This page turns into the live view.`;
-  render();
+  return h("button", { class: "primary", "data-key": "save", disabled: !!S.error || !S.preview, onclick: doSave }, "Save");
 }
 
 function childrenOf() {
@@ -1039,13 +1019,18 @@ function nextSteps() {
     h("div", { class: "steps-grid" },
       h("div", { class: "card soft" },
         h("span", { class: "num" }, "1"),
+        h("h2", {}, "Close this page"),
+        h("p", { class: "muted" }, "It frees the terminal you started it from, for the next commands. Open it again any time with coopedup setup."),
+        h("button", { "data-key": "close-next", onclick: onClose }, "Close")),
+      h("div", { class: "card soft" },
+        h("span", { class: "num" }, "2"),
         h("h2", {}, "Prove the box holds"),
         h("p", { class: "muted" }, "Plants test files in the hidden places and searches the box for them. Run it in your terminal, in the project folder:"),
         copy("coopedup verify")),
       h("div", { class: "card soft" },
-        h("span", { class: "num" }, "2"),
+        h("span", { class: "num" }, "3"),
         h("h2", {}, "Start the agent in the box"),
-        h("p", { class: "muted" }, "Then watch it in the Live tab of this page."),
+        h("p", { class: "muted" }, "It opens a new page where you can watch the agent work."),
         copy("coopedup run"))),
     h("div", { class: "card" },
       h("h2", {}, S.saved && S.saved.length ? `Wrote ${count(S.saved.length, "file")}` : "Everything was already up to date"),
@@ -1132,6 +1117,7 @@ function liveScreen() {
         sessions.map((x) => h("option", { value: x.id, selected: x.id === live.id },
           `${x.id.replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})\d{2}/, "$1-$2-$3 $4:$5")} · ${x.mode}${x.ended ? "" : " (running)"} · ${count(x.events, "event")}`)))),
     h("p", { class: "lead" }, "This shows what the agent tried and what it got. It is for awareness: the box itself is what protects you. Connections made straight to an IP address, without a name, are blocked but not shown here."),
+    S.data.live && !live.ended ? h("p", { class: "muted" }, "You can close this tab: the agent keeps working in your terminal. Keep it open to see, when the agent stops, any files it left that you should look at (the terminal shows them too).") : null,
     reportCard(),
     liveBody());
 }
@@ -1260,7 +1246,7 @@ function showClosed() {
   clearInterval(pinger);
   document.body.replaceChildren(h("main", { class: S.report ? "closed wide" : "closed" },
     h("h1", {}, "coopedup has stopped"),
-    h("p", { class: "muted" }, "You can close this tab. To open the setup page again, run coopedup gui in your project folder."),
+    h("p", { class: "muted" }, "You can close this tab. To open the setup page again, run coopedup setup in your project folder."),
     reportCard()),
     document.querySelector("footer")); // every page ends with it
   if (!S.report) window.close(); // browsers allow this only for some tabs
@@ -1277,23 +1263,11 @@ function watchServer() {
     try {
       const response = await fetch("/api/ping", { headers: { "X-Coopedup-Token": TOKEN } });
       misses = response.ok ? 0 : misses + 1;
-      const answer = response.ok ? await response.json() : {};
-      if (answer.live && S.data && !S.data.live) goLive(answer.live);
     } catch {
       misses += 1;
     }
     if (misses >= 2) showClosed(); // Ctrl+C in the terminal, or the computer slept
   }, 2000);
-}
-
-// `coopedup run` started the agent: this page becomes its live view
-function goLive(session) {
-  S.data.live = session;
-  S.data.canStart = S.starting = false;
-  S.notice = null;
-  S.step = 4;
-  openSession(session);
-  render();
 }
 
 // ---------- start ----------

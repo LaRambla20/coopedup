@@ -1,4 +1,4 @@
-"""`coopedup gui`: the local setup page (plan sections 5 and Phase 4).
+"""`coopedup setup`: the local setup page (plan sections 5 and Phase 4).
 
 Rule 6: listens on 127.0.0.1 only, on a random port; every data request
 needs the random token from the printed URL; requests with a wrong Host or
@@ -92,8 +92,6 @@ class GuiServer(ThreadingHTTPServer):
         self,
         project: Path,
         live: Path | None = None,
-        start: threading.Event | None = None,
-        starts: str = "agent",
     ) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
         self.project = project.resolve()
@@ -103,18 +101,10 @@ class GuiServer(ThreadingHTTPServer):
         self.state = state_dir(self.project)
         self.new: list[str] = []  # added since the last run, not decided yet
         self.unreviewed = False  # no list of seen files when the page loaded
-        # Set by the page's "Save and start": `coopedup run` is waiting on it.
-        self.start_event = start
-        self.starts = starts  # what that starts: "agent" or "shell"
-        self.closed = threading.Event()  # set by the page's Close button
         # What the run left to look at (rule 12b). In memory only, never saved.
         self.report: dict[str, Any] | None = None
         self.report_ready = threading.Event()
         self.listeners: list[threading.Event] = []  # each set once told
-
-    def go_live(self, session: Path) -> None:
-        """The agent started: the page switches to the live view."""
-        self.live = session
 
     def publish(self, report: dict[str, Any]) -> None:
         """The run ended: tell every open page before `coopedup run` exits."""
@@ -232,8 +222,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._answer(state, None)
         elif path == "/api/ping":  # the page checks we're still running
             if self._guard(token=True):
-                live = self.server.live
-                self._json({"ok": True, "live": live.name if live else None})
+                self._json({"ok": True})
         elif path == "/api/sessions":
             if self._guard(token=True):
                 self._json({"sessions": list_sessions(self.server.state)})
@@ -266,7 +255,6 @@ class Handler(BaseHTTPRequestHandler):
         actions: dict[str, Callable[[GuiServer, object], Any]] = {
             "/api/preview": preview,
             "/api/save": save,
-            "/api/start": start,
             "/api/expand": count,
             "/api/close": close,
         }
@@ -320,8 +308,6 @@ def state(server: GuiServer, _body: object = None) -> dict[str, Any]:
         "live": server.live.name if server.live else None,
         "new": server.new,
         "unreviewed": server.unreviewed,
-        "starts": server.starts,
-        "canStart": server.start_event is not None and server.live is None,
         "sessions": list_sessions(server.state),
     }
 
@@ -382,15 +368,6 @@ def save(server: GuiServer, body: object) -> dict[str, Any]:
             written.append(rel)
     _remember(server, config, visible)
     return {"written": written, "new": server.new}
-
-
-def start(server: GuiServer, body: object) -> dict[str, Any]:
-    """The page's "Save and start the agent": save, then `coopedup run` goes on."""
-    if server.start_event is None or server.live is not None:
-        raise ConfigError("this page wasn't opened by 'coopedup run'")
-    result = save(server, body)
-    server.start_event.set()
-    return result
 
 
 def _unpack(server: GuiServer, body: object) -> tuple[object, list[str]]:
@@ -460,7 +437,6 @@ def count(server: GuiServer, body: object) -> dict[str, Any]:
 
 def close(server: GuiServer, _body: object = None) -> dict[str, Any]:
     """The page's Close button: answer first, then stop the server."""
-    server.closed.set()
     threading.Thread(target=server.shutdown, daemon=True).start()
     return {"closed": True}
 
@@ -495,7 +471,12 @@ def _open_quietly(url: str) -> None:
 def gui(project: Path, *, open_browser: bool) -> int:
     server = GuiServer(project)
     print(f"coopedup: the setup page is at\n  {server.url}")
-    print("Only this computer can open it. Press Ctrl+C here to stop.", flush=True)
+    print("Only this computer can open it.")
+    print(
+        "When you've saved, click Close on the page (or press Ctrl+C here)\n"
+        "to get this terminal back, then run: coopedup run",
+        flush=True,
+    )
     if open_browser:
         _open_quietly(server.url)
     try:
@@ -504,5 +485,5 @@ def gui(project: Path, *, open_browser: bool) -> int:
         print()
     finally:
         server.server_close()
-    print("coopedup: the setup page is closed.")
+    print("coopedup: the setup page is closed. To start the agent: coopedup run")
     return 0

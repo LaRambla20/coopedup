@@ -12,7 +12,7 @@ Mode **sealed**: everything at the top of the project is hidden, except what is 
 - `trials/*/third_party/msgs`: hidden: the agent sees it empty
 - `data`: hidden: the agent sees it empty
 
-The agent sees the names of hidden files and folders, never what's inside them. Files and folders you add outside the box are hidden until you decide on them in `coopedup gui`.
+The agent sees the names of hidden files and folders, never what's inside them. Files and folders you add outside the box are hidden until you decide on them in `coopedup setup`.
 
 When rules overlap: the rule for the deepest path wins; at the same depth, the one with fewer wildcards wins; if still tied, the most restrictive wins (hidden, then scratch, then read-only, then read-write).
 

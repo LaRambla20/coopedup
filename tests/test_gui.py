@@ -168,7 +168,7 @@ class GuiTest(PageCase):
         )
 
     def test_ping_needs_the_token(self) -> None:
-        self.assertEqual(self.json("GET", "/api/ping"), {"ok": True, "live": None})
+        self.assertEqual(self.json("GET", "/api/ping"), {"ok": True})
         self.assertEqual(self.request("GET", "/api/ping", token=None)[0], 403)
 
     def test_close_stops_the_server(self) -> None:
@@ -379,23 +379,6 @@ class NewItemsTest(PageCase):
     def test_only_new_items_can_be_made_visible(self) -> None:
         error = self.json("POST", "/api/preview", self.body(["src"]))["error"]
         self.assertIn("only items listed as new", error)
-
-    def test_start_needs_a_waiting_run(self) -> None:
-        state = self.json("GET", "/api/state")
-        self.assertFalse(state["canStart"])
-        self.assertIn(
-            "coopedup run", self.json("POST", "/api/start", self.body([]))["error"]
-        )
-
-    def test_start_saves_then_releases_the_run(self) -> None:
-        event = threading.Event()
-        self.server.start_event = event
-        self.assertTrue(self.json("GET", "/api/state")["canStart"])
-        self.json("POST", "/api/start", self.body(["notes.txt"]))
-        self.assertTrue(event.is_set())
-        self.assertTrue((self.root / ".coopedup/config.json").exists())
-        self.server.go_live(self.root / "session")
-        self.assertEqual(self.json("GET", "/api/ping")["live"], "session")
 
 
 if __name__ == "__main__":

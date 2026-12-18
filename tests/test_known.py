@@ -1,9 +1,9 @@
 import contextlib
 import io
 import tempfile
-import threading
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from coopedup import known
@@ -14,7 +14,6 @@ from coopedup.runner import (
     new_since_last_run,
     remember_project,
     run,
-    wait_for_start,
 )
 from tests.fixtures import make_reference_project
 
@@ -137,48 +136,44 @@ class KnownTest(unittest.TestCase):
                 # and it isn't replaced behind the user's back
                 self.assertEqual((self.state / known.FILE).read_text(), text)
 
-    def test_run_waits_for_the_page_or_refuses(self) -> None:
-        server = mock.Mock()
-        prepare = mock.Mock(side_effect=known.Unreviewed("no record"))
-        for terminal, page in ((True, False), (False, True), (True, True)):
-            with (
-                self.subTest(terminal=terminal, page=page),
-                mock.patch("coopedup.runner.prepare", prepare),
-                mock.patch(
-                    "coopedup.runner.start_setup_page", return_value=server
-                ) as opened,
-                mock.patch("coopedup.runner.wait_for_start") as wait,
-                mock.patch("sys.stdin.isatty", return_value=terminal),
-                contextlib.redirect_stdout(io.StringIO()),
-                self.assertRaises(known.Unreviewed),  # nothing was saved
-            ):
-                run(self.root, "agent", [], live_page=page)
-            self.assertEqual(opened.called, terminal and page)
-        wait.assert_called_once_with(server, typed=False)
-        server.shutdown.assert_called_once()
-
-    def test_typing_start_is_not_a_review(self) -> None:
-        lines = io.StringIO("start\n")  # then the end of input
-        out = io.StringIO()
+    def run_with(
+        self, *, terminal: bool, mode: str = "agent", **pause: Any
+    ) -> tuple[mock.Mock, mock.Mock, mock.Mock, mock.Mock]:
+        """Run up to the start (not reached: `start` stops it), with new items."""
+        first = mock.Mock(new=("notes.txt",), project=self.root, plan=mock.Mock())
+        first.plan.unlocked = ()
+        again = mock.Mock(new=(), project=self.root, plan=first.plan)
+        prepare = mock.Mock(side_effect=[first, again])
+        start = mock.Mock(side_effect=RuntimeError("would start"))
         with (
-            mock.patch("sys.stdin", lines),
-            mock.patch("select.select", return_value=([lines], [], [])),
-            contextlib.redirect_stdout(out),
-        ):
-            wait_for_start(self.page(), typed=False)
-        self.assertIn("use the page", out.getvalue())
-
-    def page(self) -> mock.Mock:
-        return mock.Mock(start_event=threading.Event(), closed=threading.Event())
-
-    def test_closing_the_page_never_starts_the_box(self) -> None:
-        page = self.page()
-        page.closed.set()
-        with (
+            mock.patch("coopedup.runner.prepare", prepare),
+            mock.patch("coopedup.runner.start", start),
+            mock.patch("sys.stdin.isatty", return_value=terminal),
+            mock.patch("builtins.input", **pause) as asked,
             contextlib.redirect_stdout(io.StringIO()),
-            self.assertRaisesRegex(PlanError, "closed the page"),
+            contextlib.suppress(RuntimeError),
         ):
-            wait_for_start(page)
+            run(self.root, mode, [], live_page=False)
+        return prepare, start, asked, again
+
+    def test_run_pauses_on_new_items_then_reads_the_setup_again(self) -> None:
+        prepare, start, asked, again = self.run_with(terminal=True, return_value="")
+        asked.assert_called_once()
+        self.assertEqual(prepare.call_count, 2)  # saved in `setup` meanwhile
+        self.assertIs(start.call_args.args[0], again)
+
+    def test_ctrl_c_at_the_pause_never_starts_the_box(self) -> None:
+        for stop in (KeyboardInterrupt, EOFError):
+            with self.subTest(stop=stop), self.assertRaisesRegex(PlanError, "did not"):
+                self.run_with(terminal=True, side_effect=stop)
+
+    def test_no_pause_without_a_terminal_or_in_exec(self) -> None:
+        for terminal, mode in ((False, "agent"), (True, "exec")):
+            with self.subTest(terminal=terminal, mode=mode):
+                prepare, start, asked, _ = self.run_with(terminal=terminal, mode=mode)
+                asked.assert_not_called()
+                self.assertEqual(prepare.call_count, 1)
+                start.assert_called_once()
 
 
 if __name__ == "__main__":

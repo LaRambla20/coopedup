@@ -128,7 +128,7 @@ class BrowserTest(PageCase):
         session = new_session(
             self.server.state, mode="agent", project_mode="open", plan=plan, domains=()
         )
-        self.server.go_live(session)
+        self.server.live = session  # as `coopedup run` makes it
         self.page.goto(self.server.url)
         self.expect(self.page.get_by_text("● live")).to_be_visible()
         end_session(session)

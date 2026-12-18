@@ -14,7 +14,7 @@ The user chose what you can see and reach.
   one. Don't suggest unhiding it just because you were asked to read it: say
   it's hidden, and offer to work with made-up data.
 - If the user wants you to see a hidden path or reach a blocked website, they
-  can change it with `coopedup gui`.
+  can change it with `coopedup setup`.
 
 ## Working without hidden data
 

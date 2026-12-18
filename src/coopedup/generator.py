@@ -320,7 +320,7 @@ def readme(config: Config) -> str:
             "",
             "The agent sees the names of hidden files and folders, never what's "
             "inside them. Files and folders you add outside the box are hidden "
-            "until you decide on them in `coopedup gui`.",
+            "until you decide on them in `coopedup setup`.",
             "",
             "When rules overlap: the rule for the deepest path wins; at the same "
             "depth, the one with fewer wildcards wins; if still tied, the most "

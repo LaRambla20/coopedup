@@ -41,7 +41,7 @@ def require(state: Path) -> set[str]:
         raise Unreviewed(
             "no record of the files you've seen here: the project is new or was\n"
             "  moved, or the record was deleted or damaged. Check what the agent will\n"
-            "  see in 'coopedup gui', and save there"
+            "  see in 'coopedup setup', and save there"
         )
     return seen
 

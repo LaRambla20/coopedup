@@ -23,7 +23,8 @@ can only see the files and reach the websites the user chose.
 
 The user experience:
 
-1. **Setup.** The user runs `coopedup gui` in their project folder, and a page
+1. **Setup.** The user runs `coopedup setup` (called `gui` until 2026-12-18) in
+   their project folder, and a page
    opens in their browser. It shows:
    - a **box** (the sandbox) with the agent's icon inside it
    - the project's **files and folders** as icons around the box
@@ -106,7 +107,7 @@ are summarized below:
 ```
 coopedup (one Python package, installed with `uv tool install`; needs Docker)
 ├── coopedup scan       lists the project and its warnings
-├── coopedup gui        local web server + embedded web page (setup editor & live view)
+├── coopedup setup      local web server + embedded web page (setup editor & live view)
 ├── coopedup run        builds mounts from the config, starts the container
 ├── coopedup exec       runs one command in the box, without the agent
 ├── coopedup doctor     checks the host (Docker, inotify limit, …) and prints exact fixes
@@ -574,9 +575,9 @@ Turn each rule into a test where possible.
      and an Add form (Phase 17a).
 3. **Review.** A plain-language summary ("The agent can read and change
    `src/`, can read `docs/`, cannot see `data/`…"), then the file diff, then
-   one button: Save, or "Save and start the agent" when `coopedup run` waits.
-4. **Next steps.** Shows the exact commands to copy: `coopedup verify`, then
-   `coopedup run`.
+   one button: Save.
+4. **Next steps.** Close this page first (it frees the terminal), then the
+   exact commands to copy: `coopedup verify`, then `coopedup run`.
 
 Visual identity: use a **generic agent icon** with the agent's name as text.
 Do not embed third-party logos unless their brand guidelines allow it; ask the
@@ -703,6 +704,14 @@ Each phase ends with passing tests and a short demo for the user.
 - New items: hidden until decided; `coopedup run` lists them, opens the
   page and waits for **Review**, then "Save and start the agent" (or `start` typed in the
   terminal); the same page then becomes the live view.
+- **Changed on 2026-12-18 (the user's choice):** one command per job.
+  `coopedup setup` (was `gui`, which still works) is the only way to choose
+  what the agent sees; `coopedup run` never opens that page. With no box or
+  no record it refuses and names `coopedup setup`. With new items it lists
+  them and pauses ("Press Enter to start, or Ctrl+C to stop"); after Enter it
+  reads the setup again, so a save in `coopedup setup` from another terminal
+  applies. No pause without a terminal or in `exec`. The page's "Save and
+  start the agent" button and the typed `start` are gone.
 - The instruction-file diff and the tripwire's list are also shown on the live
   page when the run ends (kept in memory only).
 
