@@ -220,8 +220,8 @@ Changes from the first draft, approved by the user on 2026-11-25:
   **New items (Phase 5b).** coopedup keeps the list of paths the user has
   seen in its state folder (`known.py`, names only). An item added outside
   a box run is hidden at the next start, unless a rule names that exact
-  path; `coopedup run` lists it and opens the page to decide (make it
-  visible, or give it a rule). Files the agent makes become known at the
+  path; `coopedup run` lists it and pauses, so the user can decide in
+  `coopedup setup` (make it visible, or give it a rule). Files the agent makes become known at the
   end of the run. In sealed mode the top level is hidden anyway, so only
   deeper items count. The list is first made by saving on the page; without
   one (moved project, list lost or damaged) no box starts until the user

@@ -135,8 +135,8 @@ page only carry decisions out or display them.
   also change the image tag, so the next run rebuilds the image.
 - `pkill -f`/`pgrep -f` match their own shell's command line: bracket the
   first letter (`pkill -f '[c]oopedup setup'`) or the shell kills itself
-  (exit 144). `pkill -f '[c]oopedup setup'` stops every page, so check the
-  user has none open.
+  (exit 144). `pkill -f '[c]oopedup setup'` stops every setup page (live
+  pages run inside `coopedup run`), so check the user has none open.
 - `web/`: the CSP (`default-src 'self'`) blocks inline scripts and style
   attributes; set styles from JS (`el.style`). A CSS `fill:` rule beats an
   SVG element's `fill` attribute, so don't put colours in CSS rules that

@@ -148,7 +148,8 @@ many folders it matches, so new trials are covered automatically.
 
 **New since the last run.** Files and folders you added outside the box are
 hidden from the agent until you decide: make them visible, or give them a
-rule. `coopedup run` opens this page for you when there are some.
+rule. `coopedup run` lists them and waits for Enter, so you can decide here
+first.
 
 ![A folder added since the last run, hidden until you decide](docs/images/new-items.jpg)
 

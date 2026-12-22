@@ -539,7 +539,8 @@ run `coopedup generate`. All keys are required, except `note` and `mcp`.
   volumes. Removing one forgets that login and its past conversations.
 
 Moving or renaming the project makes it a new one to coopedup: you log in
-again, past sessions don't show, and you check it on the page once.
+again, past sessions don't show, and you check it in `coopedup setup` and save
+once.
 
 ## When something goes wrong
 
